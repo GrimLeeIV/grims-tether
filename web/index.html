@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; media-src 'self' blob:; style-src 'self' 'unsafe-inline'; script-src 'self'; connect-src 'self' ws: wss:; object-src 'none'; base-uri 'none'; form-action 'self'">
+<meta name="theme-color" content="#0A0B10">
+<meta name="color-scheme" content="dark">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Grim's Tether</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="stylesheet" href="app.css">
+<script src="theme.js"></script>
+</head>
+<body>
+
+<!-- Pairing (first visit from a new device) -->
+<section id="pair" class="pair" hidden>
+  <div class="pair-card">
+    <div class="brand big"><span class="mark"></span><span class="brand-text"><b>Grim's</b> Tether</span></div>
+    <p class="muted">Pair this device with <b id="pair-host">your PC</b>. The 6-digit code is on the PC: tray icon → <i>Pair a phone</i>.</p>
+    <label class="field"><span>Pairing code</span>
+      <input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000"></label>
+    <label class="field"><span>Name for this device</span>
+      <input id="pair-name" maxlength="40" autocomplete="off"></label>
+    <button id="pair-go" class="btn primary wide">Pair</button>
+    <p id="pair-err" class="err" hidden></p>
+  </div>
+</section>
+
+<!-- The app -->
+<div id="app" hidden>
+  <header class="top">
+    <div class="brand"><span class="mark"></span><span class="brand-text"><b>Grim's</b> Tether</span></div>
+    <nav class="tabs" id="tabs">
+      <button data-view="mouse" title="Mouse"></button>
+      <button data-toggle="kbd" title="Keyboard"></button>
+      <button data-view="remote" title="Remote"></button>
+      <button data-view="files" title="Files"></button>
+      <button data-view="cast" title="Cast"></button>
+      <button data-view="capture" title="Capture"></button>
+      <button data-view="host" title="This PC" class="admin-only"></button>
+      <button data-view="settings" title="Settings"></button>
+    </nav>
+    <span id="dot" class="dot" title="Connecting…"></span>
+  </header>
+
+  <main id="views">
+    <!-- Mouse -->
+    <section class="view" id="v-mouse">
+      <div id="pad" class="pad">
+        <div class="pad-hint" id="pad-hint">
+          <b>Trackpad</b>
+          <span>Tap = click · Hold = grab &amp; drag</span>
+          <span>Two fingers: scroll · tap = right-click</span>
+          <span>Three-finger tap = middle-click</span>
+        </div>
+        <div class="pad-warn" id="pad-warn" hidden></div>
+      </div>
+      <div class="mbar">
+        <button class="mbtn" id="btn-l">L</button>
+        <div class="wheel" id="wheel"><i></i><i></i><i></i><i></i><i></i></div>
+        <button class="mbtn" id="btn-r">R</button>
+      </div>
+      <div id="kbd" class="kbd" hidden>
+        <div class="krow" id="krow"></div>
+        <input id="kbin" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="enter" aria-label="Type on the PC">
+      </div>
+    </section>
+
+    <section class="view" id="v-remote"></section>
+    <section class="view" id="v-files">
+      <div class="fbar">
+        <div class="crumbs" id="crumbs"></div>
+        <div class="ftools" id="ftools"></div>
+      </div>
+      <div id="selbar" class="selbar" hidden></div>
+      <div id="flist" class="flist grid"></div>
+      <div id="uploads" class="uploads" hidden></div>
+      <input id="up-files" type="file" multiple hidden>
+      <input id="up-dir" type="file" webkitdirectory multiple hidden>
+    </section>
+    <section class="view" id="v-cast"></section>
+    <section class="view" id="v-capture"></section>
+    <section class="view" id="v-host"></section>
+    <section class="view" id="v-settings"></section>
+  </main>
+</div>
+
+<!-- Overlays -->
+<div id="sheet" class="sheet" hidden><div class="sheet-panel" id="sheet-panel"></div></div>
+<div id="viewer" class="viewer" hidden></div>
+<div id="screen" class="screen" hidden></div>
+<div id="camui" class="camui" hidden></div>
+<div id="toasts" class="toasts"></div>
+
+<script src="app.js"></script>
+<script src="capture.js"></script>
+</body>
+</html>
