@@ -2,6 +2,10 @@
 
 **Your phone as a mouse, keyboard, remote and file browser for your PC. One app, no account, no cloud, no ads.**
 
+![Trackpad, files, media remote and casting screens on a phone](docs/screenshots.png)
+
+**[Download the latest version](https://github.com/GrimLeeIV/grims-tether/releases/latest)** (free, nothing else to install)
+
 I was juggling Tailscale, LocalSend and Remote Mouse just to use my own PC from the couch, and casting from my phone kept coming out sideways and blurry. So this is all of that in one app. The PC runs a small tray program, and your phone just opens a page in its browser. Nothing to install from an app store.
 
 ## What it's good for
@@ -30,13 +34,18 @@ Built with AI (Claude), and free under the MIT licence: take it, change it, ship
 
 ## What you need
 
-- Windows 10/11 with the [.NET 9 SDK](https://dotnet.microsoft.com/download), or 64-bit Linux
+- 64-bit Windows 10/11, or 64-bit Linux (untested so far)
 - [Tailscale](https://tailscale.com) on the PC and your devices (recommended, free for personal use)
 - [ffmpeg](https://ffmpeg.org) on PATH for photo and video previews (optional)
 
 ## Start it (Windows)
 
-Double-click **`Start Grim's Tether.bat`**. The first time it builds itself (about a minute), then it lives in the tray. It also adds itself to the Start menu, so afterwards you can press the Windows key and search **Grim** or **Tether**.
+1. [Download](https://github.com/GrimLeeIV/grims-tether/releases/latest) `GrimsTether-…-windows-x64.zip` and unzip it somewhere it can stay.
+2. Double-click **`GrimsTether.exe`**. It lives in the tray (by the clock) from then on.
+
+Windows may say **"Windows protected your PC"**, because the app isn't signed (certificates cost money). If you got it from the link above, choose **More info → Run anyway**. If you'd rather not, [build it yourself](#build).
+
+It also adds itself to the Start menu, so afterwards you can press the Windows key and search **Grim** or **Tether**.
 
 Tray icon: left-click opens it, right-click for *Pair a phone…*, *Open shared folder*, *Start with Windows*, *Quit*.
 
@@ -103,7 +112,7 @@ Settings live in `%APPDATA%\Grim's Tether\config.json`. The log is `tether.log` 
 
 ## CachyOS / Linux
 
-`build.ps1` also produces `dist\linux\` (self-contained, nothing to install). Copy that folder to the CachyOS machine, then inside it:
+[Download](https://github.com/GrimLeeIV/grims-tether/releases/latest) `GrimsTether-…-linux-x64.tar.gz` (nothing else to install) and unpack it. **It hasn't been tested on a real Linux machine yet**, so please report what happens. Inside the folder:
 
 ```bash
 chmod +x linux-setup.sh && ./linux-setup.sh   # once: uinput access, helpers, autostart + menu entry
@@ -114,12 +123,15 @@ Log out and back in once after the setup so the `input` group applies. Mouse/key
 
 ## Build
 
+On Windows with the [.NET 9 SDK](https://dotnet.microsoft.com/download), double-click `Start Grim's Tether.bat`: it builds the app the first time, then starts it. Or by hand:
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File build.ps1            # both
 powershell -ExecutionPolicy Bypass -File build.ps1 -Windows   # just Windows
+powershell -ExecutionPolicy Bypass -File build.ps1 -Release   # the downloads, in dist\release
 ```
 
-Needs the .NET 9 SDK. Thumbnails use ffmpeg if it's on PATH.
+Thumbnails use ffmpeg if it's on PATH.
 
 ## Not done yet
 

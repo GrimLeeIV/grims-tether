@@ -2,10 +2,11 @@
 #   dist\windows\GrimsTether.exe   tray app (needs the .NET 9 Desktop + ASP.NET Core runtimes, already on this PC)
 #   dist\linux\GrimsTether          self-contained, for CachyOS / any x64 Linux (no runtime to install)
 # Usage:  powershell -ExecutionPolicy Bypass -File build.ps1 [-Windows] [-Linux]
-param([switch]$Windows, [switch]$Linux)
+#         ... build.ps1 -Release   makes the downloads in dist\release (Windows one includes .NET, nothing to install)
+param([switch]$Windows, [switch]$Linux, [switch]$Release)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
-if (-not $Windows -and -not $Linux) { $Windows = $true; $Linux = $true }
+if (-not $Windows -and -not $Linux -and -not $Release) { $Windows = $true; $Linux = $true }
 
 if (-not (Test-Path 'app.ico')) { & powershell -ExecutionPolicy Bypass -File tools\make-icons.ps1 }
 
@@ -39,5 +40,21 @@ if ($Windows) { Publish 'net9.0-windows' 'win-x64' 'windows' @('--self-contained
 if ($Linux) {
     Publish 'net9.0' 'linux-x64' 'linux' @('--self-contained', 'true', '-p:IncludeNativeLibrariesForSelfExtract=true')
     Copy-Item linux\* dist\linux\ -Force
+}
+if ($Release) {
+    $version = ([xml](Get-Content GrimsTether.csproj)).SelectSingleNode('//Version').InnerText
+    $selfContained = @('--self-contained', 'true', '-p:IncludeNativeLibrariesForSelfExtract=true', '-p:EnableCompressionInSingleFile=true')
+    Publish 'net9.0-windows' 'win-x64' 'release\GrimsTether-windows' $selfContained
+    Publish 'net9.0' 'linux-x64' 'release\GrimsTether-linux' $selfContained
+    Copy-Item linux\* dist\release\GrimsTether-linux -Force
+    foreach ($os in 'windows', 'linux') { Copy-Item LICENSE, THIRD-PARTY-NOTICES.txt "dist\release\GrimsTether-$os" -Force }
+    Push-Location dist\release
+    Remove-Item *.zip, *.tar.gz, SHA256SUMS.txt -ErrorAction SilentlyContinue
+    & "$env:SystemRoot\System32\tar.exe" -a -cf "GrimsTether-$version-windows-x64.zip" GrimsTether-windows
+    if ($LASTEXITCODE -ne 0) { throw 'zip failed' }
+    & "$env:SystemRoot\System32\tar.exe" -czf "GrimsTether-$version-linux-x64.tar.gz" GrimsTether-linux
+    if ($LASTEXITCODE -ne 0) { throw 'tar failed' }
+    Get-FileHash *.zip, *.tar.gz | ForEach-Object { "$($_.Hash.ToLower())  $(Split-Path $_.Path -Leaf)" } | Out-File SHA256SUMS.txt -Encoding ascii
+    Pop-Location
 }
 Write-Host "Done. Output in dist\" -ForegroundColor Green

@@ -14,7 +14,7 @@ namespace GrimsTether;
 /// <summary>The web server: the app's pages, its JSON API, signed file links and the live socket.</summary>
 public sealed class TetherHost
 {
-    public const string Version = "1.0.0";
+    public const string Version = "1.1.0";
     public Config Cfg { get; }
     public Auth Auth { get; }
     public Files Files { get; }
