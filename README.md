@@ -15,7 +15,7 @@ I was juggling Tailscale, LocalSend and Remote Mouse just to use my own PC from 
 
 **Probably not for you if** you want to see your PC's screen on your phone (it's not remote desktop), automatic folder sync, or guest access with limited permissions.
 
-Windows with an Android phone is the setup it's built for and used on. The Linux build and DLNA casting are newer and much less tested, so bug reports are welcome.
+Windows with an Android phone is the setup I use every day. The Linux build and DLNA casting are newer and much less tested, so bug reports are welcome.
 
 Built with AI (Claude), and free under the MIT licence: take it, change it, ship it.
 
