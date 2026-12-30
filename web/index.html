@@ -27,6 +27,7 @@
       <input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000"></label>
     <label class="field"><span>Name for this device</span>
       <input id="pair-name" maxlength="40" autocomplete="off"></label>
+    <p id="pair-plain" class="muted small" hidden>Heads up: this address isn't encrypted, so someone on this Wi-Fi could listen in. Fine on a home network you trust. Otherwise use the PC's Tailscale address.</p>
     <button id="pair-go" class="btn primary wide">Pair</button>
     <p id="pair-err" class="err" hidden></p>
   </div>

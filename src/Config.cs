@@ -37,6 +37,8 @@ public sealed class Config
     [JsonIgnore] public static readonly object Gate = new();
     [JsonIgnore] public static string Dir { get; } = ResolveDir();
     [JsonIgnore] public bool FirstRun { get; private set; }
+    /// <summary>True for a copy running with its own GRIMS_TETHER_DIR.</summary>
+    [JsonIgnore] public static bool Separate => !string.IsNullOrEmpty(Environment.GetEnvironmentVariable("GRIMS_TETHER_DIR"));
     static string FilePath => System.IO.Path.Combine(Dir, "config.json");
     static readonly JsonSerializerOptions Json = new() { WriteIndented = true };
 
@@ -89,8 +91,6 @@ public sealed class Config
 
     static Root DefaultRoot()
     {
-        if (OperatingSystem.IsWindows() && Directory.Exists(@"E:\SHARED"))
-            return new Root { Name = "SHARED", Path = @"E:\SHARED" };
         var p = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "SHARED");
         Directory.CreateDirectory(p);
         return new Root { Name = "SHARED", Path = p };

@@ -14,7 +14,7 @@
     <InvariantGlobalization>true</InvariantGlobalization>
     <Version>1.0.0</Version>
     <Product>Grim's Tether</Product>
-    <Authors>Grim Lee</Authors>
+    <Authors>Grim's Tether contributors</Authors>
     <OutputType>Exe</OutputType>
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
   </PropertyGroup>

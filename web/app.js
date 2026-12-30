@@ -192,12 +192,19 @@ async function boot() {
   startApp();
 }
 
+// Plain http straight over the local network. Tailscale encrypts by itself, whichever address is used.
+function plainLan() {
+  const n = location.hostname;
+  return location.protocol === 'http:' && /^(10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.)/.test(n);
+}
+
 function showPair(host) {
   if (S.ws) { S.ws.onclose = null; try { S.ws.close(); } catch (e) { /* ignore */ } S.ws = null; }
   $('#app').hidden = true;
   $('#screen').hidden = true;
   $('#pair').hidden = false;
   if (host) $('#pair-host').textContent = host;
+  $('#pair-plain').hidden = !plainLan();
   const m = location.hash.match(/pair=(\d{6})/);
   if (m) $('#pair-code').value = m[1];
   if (!$('#pair-name').value) $('#pair-name').value = S.set.name || guessName();
@@ -1528,7 +1535,7 @@ const Host = {
         <div class="pairbox">
           <div class="qr"><img id="h-qr" alt="QR code"></div>
           <div>
-            <p class="muted small">Scan with the phone's camera, or open one of these addresses on it and type the code. The phone needs Tailscale on, or to be on the same Wi-Fi.</p>
+            <p class="muted small">Scan with the phone's camera, or open one of these addresses on it and type the code. The phone needs Tailscale on, or to be on the same Wi-Fi. Tailscale addresses are encrypted, home network ones are not.</p>
             <div class="code" id="h-code">——————</div>
             <div class="timer"><i id="h-timer"></i></div>
             <div class="urls" id="h-urls"></div>
@@ -1555,7 +1562,7 @@ const Host = {
     // roots editor
     const roots = $('#h-roots');
     const addRow = (r) => {
-      const row = h(`<div class="rootrow"><input class="inp" placeholder="Name" value="${esc(r.name)}"><input class="inp" placeholder="${S.me.os === 'Windows' ? 'E:\\\\SHARED' : '/home/you/SHARED'}" value="${esc(r.path)}"><button class="btn icon danger" title="Remove">${ic('x')}</button></div>`);
+      const row = h(`<div class="rootrow"><input class="inp" placeholder="Name" value="${esc(r.name)}"><input class="inp" placeholder="${S.me.os === 'Windows' ? 'C:\\\\Shared' : '/home/you/SHARED'}" value="${esc(r.path)}"><button class="btn icon danger" title="Remove">${ic('x')}</button></div>`);
       $('button', row).onclick = () => row.remove();
       roots.append(row);
     };
@@ -1594,8 +1601,9 @@ const Host = {
     const pc = $('#h-pc');
     pc.innerHTML = `
       ${d.os === 'Windows' ? `<div class="set"><div>Start with Windows<small>Runs quietly in the tray after you sign in</small></div><label class="switch"><input type="checkbox" id="h-startup" ${d.startup ? 'checked' : ''}><span></span></label></div>` : ''}
-      ${d.firewall === false ? `<div class="set"><div>Windows Firewall<small>Phones can't reach this PC yet. Allow it once (Windows asks for permission); only your home network and Tailscale get in.</small></div><button class="btn primary" id="h-fw">${ic('shield')} Allow</button></div>`
-        : d.firewall ? `<div class="set"><div>Windows Firewall<small>Allowed for your home network and Tailscale</small></div><span class="online on"></span></div>` : ''}
+      ${d.firewall === false ? `<div class="set"><div>Windows Firewall<small>Phones can't reach this PC yet. Allow it once (Windows asks for permission); only Tailscale and networks set to <b>Private</b> in Windows get in, so public Wi-Fi stays out.</small></div><button class="btn primary" id="h-fw">${ic('shield')} Allow</button></div>`
+        : d.firewallWide ? `<div class="set"><div>Windows Firewall<small>Allowed on every network, public Wi-Fi included. Tighten limits it to Tailscale and networks set to <b>Private</b> in Windows, so set your home network to Private first.</small></div><button class="btn" id="h-fw">Tighten</button></div>`
+        : d.firewall ? `<div class="set"><div>Windows Firewall<small>Allowed for Tailscale and networks set to Private in Windows</small></div><span class="online on"></span></div>` : ''}
       <div class="set"><div>Mouse &amp; keyboard control<small>${S.me.input ? 'Working' : esc(S.me.inputProblem || 'Unavailable')}</small></div><span class="online ${S.me.input ? 'on' : ''}"></span></div>
       <div class="set"><div>Thumbnails<small>${d.ffmpeg ? 'ffmpeg: ' + esc(d.ffmpeg) : 'Install ffmpeg to see photo and video previews'}</small></div><span class="online ${d.ffmpeg ? 'on' : ''}"></span></div>
       <div class="set"><div>Port<small>${d.port} · version ${esc(S.me.version)}</small></div></div>`;
@@ -1662,7 +1670,7 @@ function renderSettings() {
       <div class="field"><span>Surface</span><div class="chips">${Object.keys(T.surfaces).map((n) => `<button class="chip ${n === st.surface ? 'on' : ''}" data-surface="${n}">${n}</button>`).join('')}</div></div>
       <div class="field"><span>Typeface</span><div class="chips">${Object.keys(T.typefaces).map((n) => `<button class="chip ${n === st.typeface ? 'on' : ''}" data-typeface="${n}">${n}</button>`).join('')}</div></div></div>
     <div class="card"><h3>${ic('shield')} Connection</h3>
-      <p class="small">Connected to <b>${esc(S.me.host)}</b> (${esc(S.me.os)}) over ${location.protocol === 'https:' ? 'HTTPS' : 'HTTP'} at <code>${esc(location.host)}</code>.</p>
+      <p class="small">Connected to <b>${esc(S.me.host)}</b> (${esc(S.me.os)}) over ${location.protocol === 'https:' ? 'HTTPS' : 'HTTP'} at <code>${esc(location.host)}</code>.${plainLan() ? ' Not encrypted: only use this address on a network you trust.' : ''}</p>
       <p class="muted small">${location.protocol === 'https:' ? 'Install it: browser menu → Install app / Add to Home screen.' : 'Add to Home screen from the browser menu to open it like an app. The PC\'s "This PC" page can switch on HTTPS through Tailscale for a fully installable app.'}</p>
       <button class="btn danger" id="s-unpair">Unpair this device</button></div>
   </div>`;

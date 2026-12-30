@@ -9,12 +9,12 @@ public static class Program
     {
         bool trayOnly = args.Contains("--tray");
 #if WINDOWS
-        StartMenu.Ensure(Environment.ProcessPath!);
-        using var mutex = new Mutex(true, @"Local\GrimsTether.Single", out bool first);
+        if (!Config.Separate) StartMenu.Ensure(Environment.ProcessPath!);
+        using var mutex = new Mutex(true, Tray.SignalName("Single"), out bool first);
         if (!first)
         {
             // Already running: ask it to open its window instead of starting twice.
-            try { using var ev = EventWaitHandle.OpenExisting(@"Local\GrimsTether.Open"); ev.Set(); } catch { }
+            try { using var ev = EventWaitHandle.OpenExisting(Tray.SignalName("Open")); ev.Set(); } catch { }
             return 0;
         }
 #endif
@@ -46,6 +46,12 @@ public static class Program
         var ticket = host.Auth.NewLocalTicket();
         Console.WriteLine($"Open on this PC: {host.LocalUrl}/auth/local?t={ticket}&go=host");
         if (!trayOnly) { try { Platform.OpenUrl($"{host.LocalUrl}/auth/local?t={ticket}&go=host"); } catch { } }
+        host.Auth.Paired += name =>
+        {
+            Console.WriteLine($"New device paired: {name}");
+            if (Platform.Which("notify-send") != null)
+                Task.Run(() => Platform.RunOut("notify-send", "--app-name=Grim's Tether", "New device paired", $"{name} can now control this PC. Not you? Revoke it on the This PC page."));
+        };
         using var done = new ManualResetEventSlim();
         AppDomain.CurrentDomain.ProcessExit += (_, _) => done.Set();
         Console.CancelKeyPress += (_, e) => { e.Cancel = true; done.Set(); };

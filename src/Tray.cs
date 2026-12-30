@@ -7,6 +7,10 @@ namespace GrimsTether;
 /// <summary>The Windows tray icon. All real UI lives in the browser page it opens.</summary>
 static class Tray
 {
+    /// <summary>One running copy per settings folder.</summary>
+    public static string SignalName(string what) =>
+        @"Local\GrimsTether." + what + (Config.Separate ? "." + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(Config.Dir)))[..12] : "");
+
     public static void Run(TetherHost host, bool openNow)
     {
         Application.EnableVisualStyles();
@@ -48,8 +52,15 @@ static class Tray
         host.Hub.ClientsChanged += UpdateTip;
         UpdateTip();
 
+        // So nobody can pair without you noticing. Clicking it opens the device list.
+        icon.BalloonTipClicked += (_, _) => host.OpenAdmin("host");
+        host.Auth.Paired += name =>
+        {
+            if (ui.IsHandleCreated) ui.BeginInvoke(() => icon.ShowBalloonTip(10000, "New device paired", $"{name} can now control this PC. Not you? Click here and revoke it.", ToolTipIcon.Warning));
+        };
+
         // A second launch of the exe signals this event instead of starting again.
-        using var openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, @"Local\GrimsTether.Open");
+        using var openSignal = new EventWaitHandle(false, EventResetMode.AutoReset, SignalName("Open"));
         var stop = new CancellationTokenSource();
         var watcher = new Thread(() =>
         {

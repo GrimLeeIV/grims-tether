@@ -8,7 +8,8 @@ namespace GrimsTether;
 /// Pairing codes, device cookies, one-time local admin tickets and signed file links.
 ///
 /// * A new device proves it's yours by typing the 6-digit code shown on the host.
-///   Five wrong guesses rotate the code and lock pairing for 30 seconds.
+///   A code only exists after the host page showed one, works once and lasts 5 minutes.
+///   Five wrong guesses kill it and pause pairing: 30 s, then doubling up to 15 minutes.
 /// * A paired device holds a cookie "id.secret"; the host stores only SHA-256(secret).
 /// * The PC itself gets admin through a one-time ticket the tray opens in the browser.
 /// * Players that can't send cookies (DLNA renderers, other apps) get HMAC-signed,
@@ -24,9 +25,12 @@ public sealed class Auth
     readonly object gate = new();
     string code = "";
     DateTime codeExpires;
-    int fails;
+    int fails, lockouts;
     DateTime lockedUntil;
     readonly Dictionary<string, DateTime> tickets = new();
+
+    /// <summary>Raised with the device's name when a new (non-host) device pairs.</summary>
+    public event Action<string>? Paired;
 
     public Auth(Config cfg)
     {
@@ -61,19 +65,20 @@ public sealed class Auth
             var now = DateTime.UtcNow;
             if (now < lockedUntil)
                 return $"Too many wrong codes. Try again in {(int)Math.Ceiling((lockedUntil - now).TotalSeconds)} s with the new code.";
-            if (code.Length == 0 || now >= codeExpires) { NewCode(); return "That code expired. Use the new one shown on the PC."; }
+            if (code.Length == 0 || now >= codeExpires) { code = ""; return "That code expired. On the PC, choose Pair a phone to get a new one."; }
 
             attempt = new string((attempt ?? "").Where(char.IsDigit).ToArray());
             bool ok = attempt.Length == 6 &&
                       CryptographicOperations.FixedTimeEquals(Encoding.ASCII.GetBytes(attempt), Encoding.ASCII.GetBytes(code));
-            if (ok) { NewCode(); fails = 0; return null; }
+            if (ok) { code = ""; fails = lockouts = 0; return null; }
             if (++fails >= 5)
             {
                 fails = 0;
-                NewCode();
-                lockedUntil = now.AddSeconds(30);
-                Log.Write("pairing locked after 5 wrong codes");
-                return "Too many wrong codes. Pairing is paused for 30 s and the code changed.";
+                code = "";
+                int wait = Math.Min(30 << Math.Min(lockouts++, 5), 900);
+                lockedUntil = now.AddSeconds(wait);
+                Log.Write($"pairing locked for {wait} s after 5 wrong codes");
+                return $"Too many wrong codes. Pairing is paused for {(wait < 60 ? wait + " s" : wait / 60 + " min")} and the code changed.";
             }
             return "Wrong code.";
         }
@@ -97,6 +102,7 @@ public sealed class Auth
         lock (Config.Gate) cfg.Devices.Add(dev);
         cfg.Save();
         Log.Write($"paired {(admin ? "admin " : "")}device '{dev.Name}' ({dev.Id})");
+        if (!admin) { try { Paired?.Invoke(dev.Name); } catch { } }
         return (dev, dev.Id + "." + secret);
     }
 
@@ -230,6 +236,19 @@ public static class Net
                 || (b[0] == 169 && b[1] == 254);
         }
         return ip.IsIPv6LinkLocal || ip.IsIPv6UniqueLocal;
+    }
+
+    /// <summary>
+    /// True when a proxy (such as `tailscale serve`) passed the request on from an address outside
+    /// your own networks. The proxy itself connects from loopback, so this has to be checked separately.
+    /// </summary>
+    public static bool ForwardedFromOutside(Microsoft.AspNetCore.Http.IHeaderDictionary h)
+    {
+        if (h.ContainsKey("Tailscale-Funnel-Request")) return true;
+        foreach (var line in h["X-Forwarded-For"])
+            foreach (var part in (line ?? "").Split(','))
+                if (!IPAddress.TryParse(part.Trim(), out var ip) || !IsPrivate(ip)) return true;
+        return false;
     }
 
     public static bool IsLoopback(IPAddress? ip)

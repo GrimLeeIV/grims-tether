@@ -81,7 +81,7 @@ public sealed class TetherHost
         // 1) Only your own networks: loopback, LAN, Tailscale.
         a.Use(async (ctx, next) =>
         {
-            if (!Cfg.AllowAnyNetwork && !Net.IsPrivate(ctx.Connection.RemoteIpAddress))
+            if (!Cfg.AllowAnyNetwork && (!Net.IsPrivate(ctx.Connection.RemoteIpAddress) || Net.ForwardedFromOutside(ctx.Request.Headers)))
             {
                 ctx.Response.StatusCode = 403;
                 return;
@@ -348,7 +348,11 @@ public sealed class TetherHost
         var fi = new FileInfo(full);
         if (download) ctx.Response.Headers.ContentDisposition = ContentDisposition(fi.Name, true);
         ctx.Response.Headers.CacheControl = "private, no-cache";
-        return Results.File(full, Files.Mime(fi.Name), lastModified: fi.LastWriteTimeUtc, enableRangeProcessing: true);
+        var mime = Files.Mime(fi.Name);
+        // A web page or SVG from the shared folder must not run as part of this app: no scripts, no access to the sign-in.
+        if (mime.Contains("html") || mime.EndsWith("/xml") || mime.EndsWith("+xml"))
+            ctx.Response.Headers.ContentSecurityPolicy = "sandbox; default-src 'none'; style-src 'unsafe-inline'; img-src data:; font-src data:";
+        return Results.File(full, mime, lastModified: fi.LastWriteTimeUtc, enableRangeProcessing: true);
     }
 
     static string ContentDisposition(string name, bool attachment)
@@ -406,7 +410,7 @@ public sealed class TetherHost
             if (ts.Dns.Length > 0) urls.Add(new { label = "Tailscale name", url = $"http://{ts.Dns.Split('.')[0]}:{Cfg.Port}" });
             foreach (var ip in ts.Ips) urls.Add(new { label = "Tailscale IP", url = $"http://{ip}:{Cfg.Port}" });
             foreach (var (iface, ip) in Net.LocalIPv4().Where(x => !ts.Ips.Contains(x.Ip.ToString()) && !x.Ip.ToString().StartsWith("169.254.")))
-                urls.Add(new { label = "Home network · " + iface, url = $"http://{ip}:{Cfg.Port}" });
+                urls.Add(new { label = "Home network, not encrypted · " + iface, url = $"http://{ip}:{Cfg.Port}" });
 
             List<object> devices;
             lock (Config.Gate)
@@ -423,6 +427,7 @@ public sealed class TetherHost
                 port = Cfg.Port,
                 startup = Platform.StartsWithWindows,
                 firewall = await Task.Run(FirewallOk),
+                firewallWide = fwWide,
                 os = Platform.OsName,
             });
         });
@@ -517,6 +522,7 @@ public sealed class TetherHost
     }
 
     bool? fwCache;
+    bool fwWide; // rule from an older version, which also covered public networks
     DateTime fwCacheAt;
 
     /// <summary>Windows only: is there an inbound rule letting phones reach us? null elsewhere.</summary>
@@ -526,16 +532,22 @@ public sealed class TetherHost
         if (fwCache != null && DateTime.UtcNow - fwCacheAt < TimeSpan.FromSeconds(30)) return fwCache;
         try
         {
-            var psi = new ProcessStartInfo("netsh") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
-            foreach (var x in new[] { "advfirewall", "firewall", "show", "rule", "name=Grim's Tether (app)" }) psi.ArgumentList.Add(x);
-            using var p = Process.Start(psi)!;
-            p.StandardOutput.ReadToEnd();
-            p.WaitForExit(5000);
-            fwCache = p.ExitCode == 0;
+            fwWide = HasRule("Grim's Tether (app)");
+            fwCache = fwWide || HasRule("Grim's Tether (home network)");
         }
         catch { fwCache = null; }
         fwCacheAt = DateTime.UtcNow;
         return fwCache;
+    }
+
+    static bool HasRule(string name)
+    {
+        var psi = new ProcessStartInfo("netsh") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+        foreach (var x in new[] { "advfirewall", "firewall", "show", "rule", "name=" + name }) psi.ArgumentList.Add(x);
+        using var p = Process.Start(psi)!;
+        p.StandardOutput.ReadToEnd();
+        p.WaitForExit(5000);
+        return p.ExitCode == 0;
     }
 
     static string RunAll(string exe, params string[] args)

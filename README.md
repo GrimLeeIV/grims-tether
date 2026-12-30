@@ -6,6 +6,21 @@ One small app that replaces LocalSend + Remote Mouse + "cast to TV", made for **
 - **Files**: browse your SHARED folder from any device, view photos/videos, open them in the phone's own apps, download, upload whole folders. Files are always sent byte-for-byte, so EXIF, dates and Google Photos metadata survive.
 - **Cast**: play the *original* file on the PC, on any device running Tether as a "screen" (projector, TV browser, spare tablet), or on a DLNA TV/projector. The player pulls the full file from the PC, so no more sideways, phone-sized re-streams.
 
+## Read this first
+
+**A paired device has full control of your PC.** It can move the mouse, type, read the clipboard, change files in the shared folders and open them. Treat pairing like handing someone your unlocked computer.
+
+- Pair only devices you own. If one is lost or sold, revoke it on the PC page.
+- **Use the Tailscale address when you can.** It's encrypted. Plain `http://192.168…` addresses are not: someone on the same Wi-Fi could read what you type or copy a device's sign-in. Only use them on a home network you trust.
+- **Never put Tether on the public internet.** No port forwarding, no Tailscale Funnel, no public tunnels.
+- This is a hobby project. Nobody has professionally audited it, and it comes with no warranty.
+
+## What you need
+
+- Windows 10/11 with the [.NET 9 SDK](https://dotnet.microsoft.com/download), or 64-bit Linux
+- [Tailscale](https://tailscale.com) on the PC and your devices (recommended, free for personal use)
+- [ffmpeg](https://ffmpeg.org) on PATH for photo and video previews (optional)
+
 ## Start it (Windows)
 
 Double-click **`Start Grim's Tether.bat`**. The first time it builds itself (about a minute), then it lives in the tray. It also adds itself to the Start menu, so afterwards you can press the Windows key and search **Grim** or **Tether**.
@@ -15,9 +30,11 @@ Tray icon: left-click opens it, right-click for *Pair a phone…*, *Open shared 
 ## Pair your phone
 
 1. On the PC: tray icon → **Pair a phone…** (a browser page opens with a QR code and a 6-digit code).
-2. If the page shows **Windows Firewall → Allow**, press it once and accept the Windows prompt.
+2. If the page shows **Windows Firewall → Allow**, press it once and accept the Windows prompt. Over home Wi-Fi this only works if Windows has that network set to **Private** (Windows Settings → Network & Internet → your network). Tailscale works either way.
 3. On the phone (Tailscale on, or on the same Wi-Fi): scan the QR code, or open one of the listed addresses and type the code.
 4. Chrome menu → **Add to Home screen** / **Install app**. From then on it opens like an app, straight to the trackpad.
+
+The shared folder starts as `SHARED` in your user folder. Change it or add more under **Shared folders** on the PC page.
 
 For a fully installable app, use the **Turn on HTTPS through Tailscale** button on the PC page. It gives Tether an `https://<pc>.<tailnet>.ts.net` address only your tailnet can reach.
 
@@ -55,14 +72,19 @@ If the projector has a DLNA / "media receiver" option instead, turn it on, go to
 
 ## Security
 
-- Answers only to loopback, your LAN and Tailscale addresses. Everything else gets a 403.
-- New devices must type the 6-digit code shown on the PC. Codes rotate every 5 minutes, and 5 wrong guesses lock pairing for 30 s and change the code.
+- Answers only to loopback, your local network and Tailscale. Everything else gets a 403, including requests passed on from outside through Tailscale Funnel.
+- The Windows firewall rule covers Tailscale and networks set to Private, never public Wi-Fi.
+- New devices must type the 6-digit code shown on the PC. A code only exists once the PC page has shown one, works once and lasts 5 minutes. Every 5 wrong guesses replace the code and pause pairing: 30 seconds at first, doubling up to 15 minutes.
+- The PC shows a notification whenever a new device pairs.
 - Each device has its own revocable key (PC page → Paired devices → Revoke). The PC stores only hashes.
 - Every request that changes something needs a custom header other websites can't send (CSRF guard). The live socket checks its origin.
 - File access is locked inside the shared folders: no `..`, no drive letters, no following links/junctions out.
+- Web pages and SVGs opened from the shared folders are sandboxed: they can't run scripts or act as you.
 - Links handed to TVs and "Open with" apps are HMAC-signed, expire, and open exactly one file.
 - Deleting only moves files to the Recycle Bin / Trash.
 - No cloud, accounts, analytics or update checks.
+
+Known limits: plain home-network addresses are not encrypted (see [Read this first](#read-this-first)), and there are no restricted devices, so every paired device can do everything described above.
 
 Settings live in `%APPDATA%\Grim's Tether\config.json`. The log is `tether.log` next to it.
 
@@ -90,3 +112,7 @@ Needs the .NET 9 SDK. Thumbnails use ffmpeg if it's on PATH.
 
 - **Automatic mirroring** of chosen folders (PC ↔ CachyOS, or onto the phone's storage). On the phone this needs a native Android app, because a browser app can't write into phone folders by itself. Today you get on-demand browsing plus zip/folder download and folder upload, all keeping structure and dates.
 - **Share to Tether** from Android's share menu (needs the HTTPS install).
+
+## Licence
+
+[MIT](LICENSE). Use it, change it, share it, at your own risk. It uses [QRCoder](https://github.com/codebude/QRCoder) (MIT) for the QR code.
