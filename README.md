@@ -1,10 +1,23 @@
 # Grim's Tether
 
-One small app that replaces LocalSend + Remote Mouse + "cast to TV", made for **your devices only**.
+**Your phone as a mouse, keyboard, remote and file browser for your PC. One app, no account, no cloud, no ads.**
 
-- **Mouse & keyboard**: your phone becomes a trackpad (opens straight to it), with a keyboard, media remote and clipboard in the top bar.
-- **Files**: browse your SHARED folder from any device, view photos/videos, open them in the phone's own apps, download, upload whole folders. Files are always sent byte-for-byte, so EXIF, dates and Google Photos metadata survive.
-- **Cast**: play the *original* file on the PC, on any device running Tether as a "screen" (projector, TV browser, spare tablet), or on a DLNA TV/projector. The player pulls the full file from the PC, so no more sideways, phone-sized re-streams.
+I was juggling Tailscale, LocalSend and Remote Mouse just to use my own PC from the couch, and casting from my phone kept coming out sideways and blurry. So this is all of that in one app. The PC runs a small tray program, and your phone just opens a page in its browser. Nothing to install from an app store.
+
+## What it's good for
+
+- **PC plugged into the TV?** Your phone is the trackpad, keyboard and media remote. It opens straight to the mouse.
+- **Moving photos and videos around.** Browse, view, download and upload whole folders. Files are copied byte for byte, so dates, EXIF and folder structure survive.
+- **Casting without the mush.** Your TV or projector plays the original file straight from the PC, at its real resolution and the right way up, instead of a re-stream of your phone's screen.
+- **Quick hops between devices.** Send a link or some text to the PC's clipboard, or a file to another paired device.
+- **Reaching your PC when you're out**, through Tailscale, without opening anything to the internet.
+- **Shooting Gaussian splats or mocap.** Use a phone as a camera with locked focus and exposure, triggered from another device, saving straight to the PC.
+
+**Probably not for you if** you want to see your PC's screen on your phone (it's not remote desktop), automatic folder sync, or guest access with limited permissions.
+
+Windows with an Android phone is the setup it's built for and used on. The Linux build and DLNA casting are newer and much less tested, so bug reports are welcome.
+
+Built with AI (Claude), and free under the MIT licence: take it, change it, ship it.
 
 ## Read this first
 
