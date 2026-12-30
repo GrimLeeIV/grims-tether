@@ -115,6 +115,45 @@ public sealed class Files
         return new { root, path = Norm(rel), items };
     }
 
+    /// <summary>
+    /// A few photos/videos to show on a folder's icon: newest first, photos before videos.
+    /// Looks in the folder itself, then its sub-folders, and gives up after a fixed number
+    /// of entries so a huge folder can't slow the list down.
+    /// </summary>
+    public List<string> Peek(string? root, string? rel)
+    {
+        const int want = 2, spares = 2, maxDepth = 3;
+        int budget = 4000;
+        var found = new List<string>();
+        var start = new DirectoryInfo(Resolve(root, rel));
+        if (!start.Exists) throw new DirectoryNotFoundException();
+        var queue = new Queue<(DirectoryInfo Dir, string Rel, int Depth)>();
+        queue.Enqueue((start, Norm(rel), 0));
+        while (queue.Count > 0 && found.Count < want && budget > 0)
+        {
+            var (dir, dirRel, depth) = queue.Dequeue();
+            var media = new List<(string Name, bool Image, DateTime When)>();
+            var subs = new List<(DirectoryInfo Dir, DateTime When)>();
+            try
+            {
+                foreach (var e in dir.EnumerateFileSystemInfos())
+                {
+                    if (--budget < 0) break;
+                    if (Skip(e)) continue;
+                    if (e is DirectoryInfo d) { if (depth < maxDepth) subs.Add((d, d.LastWriteTimeUtc)); continue; }
+                    var kind = Kind(e.Name);
+                    if (kind is "image" or "video") media.Add((e.Name, kind == "image", e.LastWriteTimeUtc));
+                }
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { /* use what we got */ }
+            string Sub(string name) => dirRel.Length == 0 ? name : dirRel + "/" + name;
+            found.AddRange(media.OrderByDescending(m => m.Image).ThenByDescending(m => m.When)
+                .Take(want + spares - found.Count).Select(m => Sub(m.Name)));
+            foreach (var s in subs.OrderByDescending(s => s.When)) queue.Enqueue((s.Dir, Sub(s.Dir.Name), depth + 1));
+        }
+        return found;
+    }
+
     public sealed record Entry(string Name, bool Dir, long Size, long Mtime, string Kind, string Mime);
 
     /// <summary>Case-insensitive compare where digit runs compare as numbers ("IMG2" before "IMG10").</summary>

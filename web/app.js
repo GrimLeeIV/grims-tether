@@ -104,7 +104,7 @@ function guessName() {
 // State, settings, API
 // =====================================================================================
 const DEFAULTS = {
-  name: '', sens: 1.6, accel: 1, scroll: 1, natural: true, tapClick: true, haptics: true,
+  name: '', sens: 1.6, accel: 1, scroll: 1, scrollBar: false, natural: true, tapClick: true, haptics: true,
   startScreen: false, view: 'grid', sort: 'name', accent: '#8B5CF6', surface: 'Midnight', typeface: 'Studio', castTarget: '',
 };
 let saved = {};
@@ -489,6 +489,38 @@ function buildMouse() {
     el.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 
+  // Scroll bar down the right side (optional, replaces the wheel). A flick keeps rolling.
+  const bar = $('#vscroll'), ridges = $('i', bar);
+  let by = null, bv = 0, bLast = 0, bOffset = 0;
+  bar.addEventListener('touchstart', (e) => { if (e.cancelable) e.preventDefault(); }, { passive: false });
+  bar.addEventListener('contextmenu', (e) => e.preventDefault());
+  bar.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    if (by) return; // one finger drives it
+    try { bar.setPointerCapture(e.pointerId); } catch (x) { /* ignore */ }
+    stopInertia(); by = { id: e.pointerId, y: e.clientY }; bv = 0; bLast = e.timeStamp; bar.classList.add('active');
+  });
+  bar.addEventListener('pointermove', (e) => {
+    if (!by || e.pointerId !== by.id) return;
+    const dy = e.clientY - by.y; by.y = e.clientY;
+    if (!dy) return;
+    const before = acc.sy;
+    addScroll(0, dy * 1.4);
+    bv = 0.7 * bv + 0.3 * ((acc.sy - before) / Math.max(e.timeStamp - bLast, 1));
+    bLast = e.timeStamp;
+    bOffset = (bOffset + dy) % 14;
+    ridges.style.backgroundPositionY = bOffset + 'px';
+    queue();
+  });
+  const barEnd = (e) => {
+    if (!by || e.pointerId !== by.id) return;
+    by = null; bar.classList.remove('active');
+    if (e.type === 'pointerup' && e.timeStamp - bLast < 80 && Math.abs(bv) > 0.08) startInertia(0, bv * 16);
+  };
+  bar.addEventListener('pointerup', barEnd);
+  bar.addEventListener('pointercancel', barEnd);
+  applyMouseLayout();
+
   // Scroll wheel strip
   const wheel = $('#wheel');
   let wy = null, wOffset = 0;
@@ -506,6 +538,8 @@ function buildMouse() {
   wheel.addEventListener('pointerup', wEnd);
   wheel.addEventListener('pointercancel', wEnd);
 }
+
+function applyMouseLayout() { $('#v-mouse').classList.toggle('sidebar', !!S.set.scrollBar); }
 
 // =====================================================================================
 // Keyboard
@@ -786,11 +820,11 @@ function renderFiles() {
   for (const { it, i } of sortedItems()) {
     const el = h(`<div class="fi ${it.dir ? 'dir' : ''} ${S.sel.has(it.name) ? 'sel' : ''}" data-i="${i}">
       <span class="tick"></span>
-      <div class="th">${ic(kindIcon(it.kind))}${it.kind === 'video' ? `<span class="badge">${ic('play')}</span>` : ''}</div>
+      <div class="th">${it.dir ? '<div class="fold"><u></u></div>' : ic(kindIcon(it.kind))}${it.kind === 'video' ? `<span class="badge">${ic('play')}</span>` : ''}</div>
       <div class="nm" title="${esc(it.name)}">${esc(it.name)}</div>
       <div class="meta">${it.dir ? '' : fmtSize(it.size) + ' · '}${fmtDate(it.mtime)}</div></div>`);
     frag.append(el);
-    if (S.me.thumbs && (it.kind === 'image' || it.kind === 'video')) thumbObserver.observe(el);
+    if (S.me.thumbs && (it.dir || it.kind === 'image' || it.kind === 'video')) thumbObserver.observe(el);
   }
   list.append(frag);
 }
@@ -798,6 +832,7 @@ function renderFiles() {
 function loadThumb(el) {
   const it = S.items[+el.dataset.i];
   if (!it) return;
+  if (it.dir) { loadFolderPreview(el, S.root, join(S.path, it.name)); return; }
   const img = new Image();
   img.decoding = 'async';
   img.alt = '';
@@ -809,6 +844,26 @@ function loadThumb(el) {
     if (badge) th.append(badge);
   };
   img.src = '/api/thumb?' + q({ r: S.root, p: join(S.path, it.name) });
+}
+
+// Two pictures peeking out of the folder, like Windows does it.
+async function loadFolderPreview(el, root, path) {
+  let items;
+  try { items = (await api('/api/peek?' + q({ r: root, p: path }))).items; } catch (e) { return; } // plain folder then
+  const fold = $('.fold', el);
+  const front = $('u', fold);
+  let shown = 0;
+  for (const p of items) {
+    if (shown === 2 || !el.isConnected) return;
+    const img = new Image();
+    img.alt = '';
+    const ok = await new Promise((done) => {
+      img.onload = () => done(true);
+      img.onerror = () => done(false); // no preview for this one: try the next
+      img.src = '/api/thumb?' + q({ r: root, p });
+    });
+    if (ok) { fold.insertBefore(img, front); shown++; }
+  }
 }
 
 function toggleSel(it, el) {
@@ -1595,7 +1650,8 @@ function renderSettings() {
     <div class="card"><h3>${ic('mouse')} Trackpad</h3>
       ${range('sens', 'Pointer speed', 'How far the cursor moves', 0.4, 5, 0.1)}
       ${range('accel', 'Acceleration', 'Fast flicks travel further', 0, 2.5, 0.1)}
-      ${range('scroll', 'Scroll speed', 'Two-finger and wheel strip', 0.2, 3, 0.1)}
+      ${range('scroll', 'Scroll speed', 'Two fingers, wheel and scroll bar', 0.2, 3, 0.1)}
+      ${sw('scrollBar', 'Scroll bar on the right', 'Instead of the wheel between the L and R buttons')}
       ${sw('natural', 'Natural scrolling', 'Content follows your fingers, like on a phone')}
       ${sw('tapClick', 'Tap to click', 'Off: use the L button to click')}
       ${sw('haptics', 'Vibration', 'Little buzz on clicks and grabs')}</div>
@@ -1615,7 +1671,7 @@ function renderSettings() {
     try { await api('/api/rename-me', { json: { name: st.name } }); } catch (x) { fail(x); }
   };
   for (const inp of $$('[data-k]', v)) {
-    inp.oninput = () => { st[inp.dataset.k] = inp.type === 'checkbox' ? inp.checked : +inp.value; saveSet(); };
+    inp.oninput = () => { st[inp.dataset.k] = inp.type === 'checkbox' ? inp.checked : +inp.value; saveSet(); applyMouseLayout(); };
   }
   v.onclick = (e) => {
     const t = e.target;

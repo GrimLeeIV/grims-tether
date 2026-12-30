@@ -42,6 +42,9 @@ public sealed class Config
 
     static string ResolveDir()
     {
+        // For trying things out beside the real install: a separate folder means separate devices and settings.
+        var custom = Environment.GetEnvironmentVariable("GRIMS_TETHER_DIR");
+        if (!string.IsNullOrEmpty(custom)) return Directory.CreateDirectory(custom).FullName;
         string baseDir;
         if (OperatingSystem.IsWindows())
             baseDir = Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData);

@@ -8,7 +8,7 @@ One small app that replaces LocalSend + Remote Mouse + "cast to TV", made for **
 
 ## Start it (Windows)
 
-Double-click **`Start Grim's Tether.bat`**. The first time it builds itself (about a minute), then it lives in the tray. Afterwards you can also run `dist\windows\GrimsTether.exe` directly.
+Double-click **`Start Grim's Tether.bat`**. The first time it builds itself (about a minute), then it lives in the tray. It also adds itself to the Start menu, so afterwards you can press the Windows key and search **Grim** or **Tether**.
 
 Tray icon: left-click opens it, right-click for *Pair a phone…*, *Open shared folder*, *Start with Windows*, *Quit*.
 
@@ -32,7 +32,7 @@ For a fully installable app, use the **Turn on HTTPS through Tailscale** button 
 | Two-finger tap | Right click |
 | Three-finger tap | Middle click |
 | L / R buttons | Real press-and-hold buttons |
-| Middle strip | Scroll wheel |
+| Middle strip | Scroll wheel (or switch on **Settings → Scroll bar on the right**) |
 
 ## Capture (splats & mocap)
 

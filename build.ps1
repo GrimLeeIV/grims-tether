@@ -25,6 +25,13 @@ function Publish($tfm, $rid, $name, [string[]]$extra) {
         Get-ChildItem $dest -Recurse -File | Where-Object { -not (Test-Path (Join-Path $out ($_.FullName.Substring($dest.Length + 1)))) } | Remove-Item -Force -ErrorAction SilentlyContinue
     }
     New-Item -ItemType Directory -Force $dest | Out-Null
+    # A running exe can't be overwritten but can be renamed: the open copy carries on until it's restarted.
+    $exe = Join-Path $dest 'GrimsTether.exe'
+    if (Test-Path $exe) {
+        Get-ChildItem $dest -Filter 'GrimsTether.old*' | Remove-Item -Force -ErrorAction SilentlyContinue
+        try { [IO.File]::Open($exe, 'Open', 'ReadWrite', 'None').Dispose() }
+        catch { Rename-Item $exe "GrimsTether.old$(Get-Date -Format yyyyMMddHHmmss)"; Write-Host 'Grim''s Tether is running: quit it from the tray and start it again to get this version.' -ForegroundColor Yellow }
+    }
     Copy-Item (Join-Path $out '*') $dest -Recurse -Force
 }
 

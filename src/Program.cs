@@ -9,6 +9,7 @@ public static class Program
     {
         bool trayOnly = args.Contains("--tray");
 #if WINDOWS
+        StartMenu.Ensure(Environment.ProcessPath!);
         using var mutex = new Mutex(true, @"Local\GrimsTether.Single", out bool first);
         if (!first)
         {

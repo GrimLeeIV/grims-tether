@@ -252,6 +252,9 @@ public sealed class TetherHost
     {
         a.MapGet("/api/list", (string? r, string? p) => Results.Json(Files.List(r, p)));
 
+        // Which files to show on a folder's icon; the page then asks /api/thumb for each.
+        a.MapGet("/api/peek", (string? r, string? p) => Results.Json(new { items = Files.Peek(r, p) }));
+
         a.MapMethods("/api/file", new[] { "GET", "HEAD" }, (HttpContext ctx, string? r, string? p, int? dl) =>
             ServeFile(ctx, Files.Resolve(r, p), dl == 1));
 
