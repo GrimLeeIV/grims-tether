@@ -204,7 +204,7 @@ public static class Platform
         using var p = Process.Start(psi) ?? throw new IOException($"Couldn't start {exe}.");
         p.StandardInput.Write(input);
         p.StandardInput.Close();
-        p.WaitForExit(5000);
+        if (!p.WaitForExit(5000) || p.ExitCode != 0) throw new IOException($"{exe} couldn't set the clipboard.");
     }
 
     // ---------------------------------------------------------------- Win32

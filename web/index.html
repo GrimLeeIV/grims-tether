@@ -22,13 +22,13 @@
 <section id="pair" class="pair" hidden>
   <div class="pair-card">
     <div class="brand big"><span class="mark"></span><span class="brand-text"><b>Grim's</b> Tether</span></div>
-    <p class="muted">Pair this device with <b id="pair-host">your PC</b>. The 6-digit code is on the PC: tray icon → <i>Pair a phone</i>.</p>
-    <label class="field"><span>Pairing code</span>
+    <p class="muted" data-t>Pair this device with <b id="pair-host">your PC</b>. The 6-digit code is on the PC: tray icon → <i>Pair a phone</i>.</p>
+    <label class="field"><span data-t>Pairing code</span>
       <input id="pair-code" inputmode="numeric" autocomplete="one-time-code" maxlength="7" placeholder="000000"></label>
-    <label class="field"><span>Name for this device</span>
+    <label class="field"><span data-t>Name for this device</span>
       <input id="pair-name" maxlength="40" autocomplete="off"></label>
-    <p id="pair-plain" class="muted small" hidden>Heads up: this address isn't encrypted, so someone on this Wi-Fi could listen in. Fine on a home network you trust. Otherwise use the PC's Tailscale address.</p>
-    <button id="pair-go" class="btn primary wide">Pair</button>
+    <p id="pair-plain" class="muted small" hidden data-t>Heads up: this address isn't encrypted, so someone on this Wi-Fi could listen in. Fine on a home network you trust. Otherwise use the PC's Tailscale address.</p>
+    <button id="pair-go" class="btn primary wide" data-t>Pair</button>
     <p id="pair-err" class="err" hidden></p>
   </div>
 </section>
@@ -56,10 +56,10 @@
       <div class="padrow">
       <div id="pad" class="pad">
         <div class="pad-hint" id="pad-hint">
-          <b>Trackpad</b>
-          <span>Tap = click · Hold = grab &amp; drag</span>
-          <span>Two fingers: scroll · tap = right-click</span>
-          <span>Three-finger tap = middle-click</span>
+          <b data-t>Trackpad</b>
+          <span data-t>Tap = click · Hold = grab &amp; drag</span>
+          <span data-t>Two fingers: scroll · tap = right-click</span>
+          <span data-t>Three-finger tap = middle-click</span>
         </div>
         <div class="pad-warn" id="pad-warn" hidden></div>
       </div>
@@ -79,6 +79,7 @@
     <section class="view" id="v-remote"></section>
     <section class="view" id="v-files">
       <div class="fbar">
+        <div class="froot" id="froot"></div>
         <div class="crumbs" id="crumbs"></div>
         <div class="ftools" id="ftools"></div>
       </div>
@@ -102,6 +103,7 @@
 <div id="camui" class="camui" hidden></div>
 <div id="toasts" class="toasts"></div>
 
+<script src="i18n.js"></script>
 <script src="app.js"></script>
 <script src="capture.js"></script>
 </body>

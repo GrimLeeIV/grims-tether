@@ -39,14 +39,23 @@ static class Tray
         startup.CheckedChanged += (_, _) => Platform.StartsWithWindows = startup.Checked;
         var quit = new ToolStripMenuItem("Quit", null, (_, _) => Application.ExitThread());
         menu.Items.AddRange(new ToolStripItem[] { open, pair, folder, new ToolStripSeparator(), startup, new ToolStripSeparator(), quit });
-        menu.Opening += (_, _) => startup.Checked = Platform.StartsWithWindows;
+        void Translate()
+        {
+            open.Text = Lang.T("Open Grim's Tether");
+            pair.Text = Lang.T("Pair a phone…");
+            folder.Text = Lang.T("Open shared folder");
+            startup.Text = Lang.T("Start with Windows");
+            quit.Text = Lang.T("Quit");
+        }
+        Translate();
+        menu.Opening += (_, _) => { Translate(); startup.Checked = Platform.StartsWithWindows; };
         icon.ContextMenuStrip = menu;
         icon.MouseClick += (_, e) => { if (e.Button == MouseButtons.Left) host.OpenAdmin(); };
 
         void UpdateTip()
         {
             int n = host.Hub.Count;
-            var tip = n == 0 ? "Grim's Tether · waiting for devices" : $"Grim's Tether · {n} connected";
+            var tip = n == 0 ? Lang.T("Grim's Tether · waiting for devices") : Lang.T("Grim's Tether · {n} connected", ("n", n));
             if (ui.IsHandleCreated) ui.BeginInvoke(() => icon.Text = tip.Length > 63 ? tip[..63] : tip);
         }
         host.Hub.ClientsChanged += UpdateTip;
@@ -56,7 +65,7 @@ static class Tray
         icon.BalloonTipClicked += (_, _) => host.OpenAdmin("host");
         host.Auth.Paired += name =>
         {
-            if (ui.IsHandleCreated) ui.BeginInvoke(() => icon.ShowBalloonTip(10000, "New device paired", $"{name} can now control this PC. Not you? Click here and revoke it.", ToolTipIcon.Warning));
+            if (ui.IsHandleCreated) ui.BeginInvoke(() => icon.ShowBalloonTip(10000, Lang.T("New device paired"), Lang.T("{name} can now control this PC. Not you? Click here and revoke it.", ("name", name)), ToolTipIcon.Warning));
         };
 
         // A second launch of the exe signals this event instead of starting again.
@@ -72,7 +81,7 @@ static class Tray
 
         if (openNow) host.OpenAdmin(host.Cfg.FirstRun ? "host" : "");
         if (host.Cfg.FirstRun)
-            icon.ShowBalloonTip(6000, "Grim's Tether is running", "It lives here in the tray. Scan the QR code in your browser to pair your phone.", ToolTipIcon.Info);
+            icon.ShowBalloonTip(6000, Lang.T("Grim's Tether is running"), Lang.T("It lives here in the tray. Scan the QR code in your browser to pair your phone."), ToolTipIcon.Info);
 
         Application.Run();
 

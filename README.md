@@ -17,6 +17,8 @@ I was juggling Tailscale, LocalSend and Remote Mouse just to use my own PC from 
 - **Reaching your PC when you're out**, through Tailscale, without opening anything to the internet.
 - **Shooting Gaussian splats or mocap.** Use a phone as a camera with locked focus and exposure, triggered from another device, saving straight to the PC.
 
+Speaks English, 简体中文, Español, Português (Brasil), Français, Deutsch, Italiano, Polski, Русский, Türkçe, Bahasa Indonesia, 日本語 and 한국어. It follows each device's own language, and you can change it under **Settings**. The translations were made with AI, so if something reads oddly in your language, please open an issue.
+
 **Probably not for you if** you want to see your PC's screen on your phone (it's not remote desktop), automatic folder sync, or guest access with limited permissions.
 
 Windows with an Android phone is the setup I use every day. The Linux build and DLNA casting are newer and much less tested, so bug reports are welcome.
@@ -34,7 +36,8 @@ Built with AI (Claude), and free under the MIT licence: take it, change it, ship
 
 ## What you need
 
-- 64-bit Windows 10/11, or 64-bit Linux (untested so far)
+- **PC:** 64-bit Windows 10/11 or 64-bit Linux, on a normal (x64) or ARM processor. Linux and ARM build fine but haven't been tried on real machines yet. No macOS version.
+- **Phone, tablet, TV or another computer:** anything with a reasonably recent browser. Android is the tested one. iPhone and iPad should work, minus what their browsers don't offer (no uploading whole folders, fewer camera controls).
 - [Tailscale](https://tailscale.com) on the PC and your devices (recommended, free for personal use)
 - [ffmpeg](https://ffmpeg.org) on PATH for photo and video previews (optional)
 
@@ -59,6 +62,10 @@ Tray icon: left-click opens it, right-click for *Pair a phone…*, *Open shared 
 The shared folder starts as `SHARED` in your user folder. Change it or add more under **Shared folders** on the PC page.
 
 For a fully installable app, use the **Turn on HTTPS through Tailscale** button on the PC page. It gives Tether an `https://<pc>.<tailnet>.ts.net` address only your tailnet can reach.
+
+### Looking at photos and videos
+
+Double-tap (or double-click) to zoom in on that spot, and again to zoom back out. Drag to move around, pinch or use the mouse wheel to zoom further. At normal size, swiping still goes to the next one. While a video is zoomed in, a single tap plays or pauses it.
 
 ### Trackpad
 
@@ -110,16 +117,16 @@ Known limits: plain home-network addresses are not encrypted (see [Read this fir
 
 Settings live in `%APPDATA%\Grim's Tether\config.json`. The log is `tether.log` next to it.
 
-## CachyOS / Linux
+## Linux (CachyOS, Arch, Ubuntu, Debian, Fedora, openSUSE…)
 
-[Download](https://github.com/GrimLeeIV/grims-tether/releases/latest) `GrimsTether-…-linux-x64.tar.gz` (nothing else to install) and unpack it. **It hasn't been tested on a real Linux machine yet**, so please report what happens. Inside the folder:
+[Download](https://github.com/GrimLeeIV/grims-tether/releases/latest) `GrimsTether-…-linux-x64.tar.gz` (nothing else to install; `arm64` is for a Raspberry Pi 4/5 with a 64-bit system) and unpack it. **It hasn't been tested on a real Linux machine yet**, so please report what happens. Inside the folder:
 
 ```bash
 chmod +x linux-setup.sh && ./linux-setup.sh   # once: uinput access, helpers, autostart + menu entry
 ./GrimsTether
 ```
 
-Log out and back in once after the setup so the `input` group applies. Mouse/keyboard use `/dev/uinput`, so it works on both Wayland and X11. Typing through uinput is US-layout ASCII; for anything else use *Remote → Clipboard → Send & paste*.
+Log out and back in once after the setup so the `input` group applies. Mouse/keyboard use `/dev/uinput`, so it works on both Wayland and X11. Keys are typed as on a US keyboard layout. Text with other characters (é, ß, 日本…) is pasted through the clipboard instead, which replaces whatever you had copied. Most terminals don't paste on Ctrl+V, so those characters won't arrive there.
 
 ## Build
 
@@ -132,6 +139,8 @@ powershell -ExecutionPolicy Bypass -File build.ps1 -Release   # the downloads, i
 ```
 
 Thumbnails use ffmpeg if it's on PATH.
+
+Translations are in `web/lang/`, one file per language, with the English text as the key. Anything missing shows in English. `node tools/check-lang.mjs` checks them.
 
 ## Not done yet
 

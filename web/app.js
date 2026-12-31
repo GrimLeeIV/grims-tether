@@ -7,11 +7,14 @@
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const h = (html) => { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; };
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const q = (o) => new URLSearchParams(o).toString();
 const join = (a, b) => (a ? a + '/' + b : b);
 const isTouch = matchMedia('(pointer: coarse)').matches;
 const isAndroid = /Android/i.test(navigator.userAgent);
+// iPads say they are Macs; only the touch screen gives them away.
+const isIPad = /iPad/i.test(navigator.userAgent) || (/Macintosh/i.test(navigator.userAgent) && navigator.maxTouchPoints > 1);
+const isIOS = isIPad || /iPhone|iPod/i.test(navigator.userAgent);
 const MEDIA = ['image', 'video', 'audio'];
 
 const ICONS = {
@@ -80,9 +83,10 @@ function fmtSize(n) {
   if (!n) return '0 B';
   const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0;
   while (n >= 1024 && i < u.length - 1) { n /= 1024; i++; }
-  return (i === 0 ? n : n.toFixed(n < 10 ? 1 : 0)) + ' ' + u[i];
+  const d = i > 0 && n < 10 ? 1 : 0;
+  return n.toLocaleString(LOCALE, { minimumFractionDigits: d, maximumFractionDigits: d, useGrouping: false }) + ' ' + u[i];
 }
-const fmtDate = (ms) => new Date(ms).toLocaleDateString(undefined, { year: 'numeric', month: 'short', day: 'numeric' });
+const fmtDate = (ms) => new Date(ms).toLocaleDateString(LOCALE, { year: 'numeric', month: 'short', day: 'numeric' });
 function fmtTime(s) {
   s = Math.max(0, Math.floor(s || 0));
   const hh = Math.floor(s / 3600), mm = Math.floor((s % 3600) / 60), ss = s % 60;
@@ -94,8 +98,12 @@ function guessName() {
   const m = ua.match(/Android [\d.]+; ([^;)]+)/);
   if (m && m[1].trim() !== 'K') return m[1].trim();
   if (/Android/i.test(ua)) return 'Android device';
-  if (/iPhone|iPad/i.test(ua)) return 'iPhone';
+  if (isIPad) return 'iPad';
+  if (isIOS) return 'iPhone';
   if (/Windows/i.test(ua)) return 'Windows PC';
+  if (/Macintosh/i.test(ua)) return 'Mac';
+  if (/CrOS/i.test(ua)) return 'Chromebook';
+  if (/TV|Tizen|Web0S/i.test(ua)) return 'TV';
   if (/Linux/i.test(ua)) return 'Linux PC';
   return 'My device';
 }
@@ -104,7 +112,7 @@ function guessName() {
 // State, settings, API
 // =====================================================================================
 const DEFAULTS = {
-  name: '', sens: 1.6, accel: 1, scroll: 1, scrollBar: false, natural: true, tapClick: true, haptics: true,
+  name: '', lang: '', sens: 1.6, accel: 1, scroll: 1, scrollBar: false, natural: true, tapClick: true, haptics: true,
   startScreen: false, view: 'grid', sort: 'name', accent: '#8B5CF6', surface: 'Midnight', typeface: 'Studio', castTarget: '',
 };
 let saved = {};
@@ -122,12 +130,12 @@ async function api(path, { json, method } = {}) {
   if (json !== undefined) { o.headers['Content-Type'] = 'application/json'; o.body = JSON.stringify(json); }
   if (o.method !== 'GET') o.headers['X-Tether'] = '1';
   let r;
-  try { r = await fetch(path, o); } catch (e) { throw new Error("Can't reach the PC. Is Grim's Tether running?"); }
+  try { r = await fetch(path, o); } catch (e) { throw new Error(L("Can't reach the PC. Is Grim's Tether running?")); }
   let data = null;
   try { data = await r.json(); } catch (e) { /* empty body */ }
   if (!r.ok) {
     if (r.status === 401 && S.started) showPair();
-    const err = new Error((data && data.error) || `${r.status} ${r.statusText}`);
+    const err = new Error((data && data.error && trPc(data.error)) || `${r.status} ${r.statusText}`);
     err.status = r.status;
     throw err;
   }
@@ -182,7 +190,7 @@ async function boot() {
     r = await fetch('/api/me', { credentials: 'same-origin' });
     d = await r.json().catch(() => ({}));
   } catch (e) {
-    document.body.innerHTML = '<p style="padding:24px;color:#8A90A6">Can\'t reach the PC. Retrying…</p>';
+    document.body.innerHTML = `<p style="padding:24px;color:#8A90A6">${L("Can't reach the PC. Retrying…")}</p>`;
     setTimeout(() => location.reload(), 3000);
     return;
   }
@@ -216,7 +224,7 @@ async function doPair() {
   const name = $('#pair-name').value.trim() || guessName();
   const err = $('#pair-err');
   err.hidden = true;
-  if (code.length !== 6) { err.textContent = 'The code has 6 digits.'; err.hidden = false; return; }
+  if (code.length !== 6) { err.textContent = L('The code has 6 digits.'); err.hidden = false; return; }
   $('#pair-go').disabled = true;
   try {
     const me = await api('/api/pair', { json: { code, name } });
@@ -261,7 +269,7 @@ function startApp() {
 
 function padWarn(msg) {
   const w = $('#pad-warn');
-  w.textContent = 'Mouse control is off on the PC: ' + (msg || 'unknown reason');
+  w.textContent = L('Mouse control is off on the PC: {why}', { why: msg ? trPc(msg) : L('unknown reason') });
   w.hidden = false;
 }
 
@@ -274,7 +282,7 @@ function buildTabs() {
   for (const b of $$('#tabs button')) {
     const key = b.dataset.view || b.dataset.toggle;
     const [icon, label] = TABS[key];
-    b.innerHTML = ic(icon) + (label ? `<span class="lbl">${label}</span>` : '');
+    b.innerHTML = ic(icon) + (label ? `<span class="lbl">${L(label)}</span>` : '');
     if (b.dataset.view) b.onclick = () => show(b.dataset.view);
     else {
       // keep the hidden input focused when tapping the toggle
@@ -328,7 +336,7 @@ document.addEventListener('visibilitychange', () => {
 function setDot(st) {
   const d = $('#dot');
   d.className = 'dot ' + st;
-  d.title = st === 'ok' ? 'Connected to ' + S.me.host : st === 'bad' ? 'Disconnected, retrying…' : 'Connecting…';
+  d.title = st === 'ok' ? L('Connected to {name}', { name: S.me.host }) : st === 'bad' ? L('Disconnected, retrying…') : L('Connecting…');
 }
 function send(m) {
   if (S.ws && S.ws.readyState === 1) { S.ws.send(JSON.stringify(m)); return true; }
@@ -343,8 +351,8 @@ function onMsg(m) {
     case 'cam': Capture.onCmd(m); break;
     case 'camstate': Capture.onState(m); break;
     case 'camframe': Capture.onFrame(m); break;
-    case 'toast': toast(m.msg); break;
-    case 'err': fail(m.msg); break;
+    case 'toast': toast(trPc(m.msg)); break;
+    case 'err': fail(trPc(m.msg)); break;
     case 'play': Screen.play(m); break;
     case 'ctl': Screen.ctl(m); break;
     case 'state': S.castState[m.id] = m; Cast.updateNp(); break;
@@ -620,7 +628,7 @@ function onKbInput() {
   while (i < n && v.charCodeAt(i) === kbLast.charCodeAt(i)) i++;
   if (i > 0) { const c = kbLast.charCodeAt(i - 1); if (c >= 0xd800 && c <= 0xdbff) i--; }
   const removed = [...kbLast.slice(i)].length;
-  const added = v.slice(i).replaceAll('\u00b7', '');
+  const added = v.slice(i).split('\u00b7').join('');
   for (let k = 0; k < removed; k++) send({ t: 'k', k: 'Backspace', m: [] });
   if (added) typeText(added);
   kbLast = v;
@@ -642,35 +650,35 @@ function buildRemote() {
   const v = $('#v-remote');
   const btn = (attrs, icon, label) => `<div class="rbtn" role="button" ${attrs}>${ic(icon)}<span>${label}</span></div>`;
   v.innerHTML = `<div class="panel">
-    <div class="card"><h3>${ic('audio')} Media</h3><div class="rgrid">
-      ${btn('data-k="Prev"', 'prev', 'Previous')}${btn('data-k="PlayPause"', 'play', 'Play / pause')}${btn('data-k="Next"', 'next', 'Next')}
-      ${btn('data-k="Stop"', 'stop', 'Stop')}${btn('data-k="VolumeDown" data-rep', 'volDown', 'Vol −')}${btn('data-k="Mute"', 'mute', 'Mute')}${btn('data-k="VolumeUp" data-rep', 'volUp', 'Vol +')}
+    <div class="card"><h3>${ic('audio')} ${L('Media')}</h3><div class="rgrid">
+      ${btn('data-k="Prev"', 'prev', L('Previous'))}${btn('data-k="PlayPause"', 'play', L('Play / pause'))}${btn('data-k="Next"', 'next', L('Next'))}
+      ${btn('data-k="Stop"', 'stop', L('Stop'))}${btn('data-k="VolumeDown" data-rep', 'volDown', L('Vol −'))}${btn('data-k="Mute"', 'mute', L('Mute'))}${btn('data-k="VolumeUp" data-rep', 'volUp', L('Vol +'))}
     </div></div>
     <div class="split">
-      <div class="card"><h3>${ic('remote')} Navigate</h3>
+      <div class="card"><h3>${ic('remote')} ${L('Navigate')}</h3>
         <div class="dpad">
           <div></div>${btn('data-k="Up" data-rep', 'chevUp', '')}<div></div>
           ${btn('data-k="Left" data-rep', 'left', '')}<div class="rbtn ok" role="button" data-k="Enter">OK</div>${btn('data-k="Right" data-rep', 'right', '')}
           <div></div>${btn('data-k="Down" data-rep', 'chevDown', '')}<div></div>
         </div>
         <div class="rgrid" style="margin-top:10px">
-          ${btn('data-k="Esc"', 'x', 'Esc')}${btn('data-k="Space"', 'pause', 'Space')}${btn('data-k="Backspace" data-rep', 'backspace', 'Back')}
+          ${btn('data-k="Esc"', 'x', 'Esc')}${btn('data-k="Space"', 'pause', L('Space'))}${btn('data-k="Backspace" data-rep', 'backspace', L('Back'))}
           ${btn('data-k="F11"', 'fullscreen', 'F11')}${btn('data-k="F5"', 'refresh', 'F5')}${btn('data-k="Tab"', 'right', 'Tab')}
         </div>
       </div>
       <div class="card"><h3>${ic('win')} Windows</h3><div class="rgrid">
-        ${btn('data-alttab', 'alttab', 'Alt+Tab')}${btn('data-alttab="back"', 'alttab', 'Back')}${btn('data-k="Win"', 'win', 'Start')}
-        ${btn('data-k="d" data-m="Win"', 'monitor', 'Desktop')}${btn('data-k="Tab" data-m="Win"', 'grid', 'All windows')}${btn('data-k="F4" data-m="Alt"', 'x', 'Close app')}
-        ${btn('data-k="z" data-m="Ctrl"', 'refresh', 'Undo')}${btn('data-k="c" data-m="Ctrl"', 'clipboard', 'Copy')}${btn('data-k="v" data-m="Ctrl"', 'clipboard', 'Paste')}
-        ${btn('data-act="lock"', 'lock', 'Lock PC')}
+        ${btn('data-alttab', 'alttab', 'Alt+Tab')}${btn('data-alttab="back"', 'alttab', L('Back'))}${btn('data-k="Win"', 'win', L('Start'))}
+        ${btn('data-k="d" data-m="Win"', 'monitor', L('Desktop'))}${btn('data-k="Tab" data-m="Win"', 'grid', L('All windows'))}${btn('data-k="F4" data-m="Alt"', 'x', L('Close app'))}
+        ${btn('data-k="z" data-m="Ctrl"', 'refresh', L('Undo'))}${btn('data-k="c" data-m="Ctrl"', 'clipboard', L('Copy'))}${btn('data-k="v" data-m="Ctrl"', 'clipboard', L('Paste'))}
+        ${btn('data-act="lock"', 'lock', L('Lock PC'))}
       </div></div>
     </div>
-    <div class="card"><h3>${ic('clipboard')} Clipboard</h3>
-      <textarea class="inp" id="clip" placeholder="Text to send to the PC, or tap Get to fetch the PC's clipboard"></textarea>
+    <div class="card"><h3>${ic('clipboard')} ${L('Clipboard')}</h3>
+      <textarea class="inp" id="clip" placeholder="${L("Text to send to the PC, or tap Get to fetch the PC's clipboard")}"></textarea>
       <div class="row" style="margin-top:8px">
-        <button class="btn primary" id="clip-paste">${ic('send')} Send &amp; paste</button>
-        <button class="btn" id="clip-set">${ic('clipboard')} Copy to PC</button>
-        <button class="btn" id="clip-get">${ic('download')} Get from PC</button>
+        <button class="btn primary" id="clip-paste">${ic('send')} ${L('Send &amp; paste')}</button>
+        <button class="btn" id="clip-set">${ic('clipboard')} ${L('Copy to PC')}</button>
+        <button class="btn" id="clip-get">${ic('download')} ${L('Get from PC')}</button>
       </div>
     </div>
   </div>`;
@@ -682,20 +690,20 @@ function buildRemote() {
     } else if (el.hasAttribute('data-alttab')) {
       pressable(el, () => { send({ t: 'alttab', back: el.dataset.alttab === 'back' }); buzz(8); });
     } else if (el.dataset.act === 'lock') {
-      pressable(el, () => api('/api/lock', { json: {} }).then(() => toast('PC locked')).catch(fail));
+      pressable(el, () => api('/api/lock', { json: {} }).then(() => toast(L('PC locked'))).catch(fail));
     }
   }
   const clip = $('#clip');
-  $('#clip-set').onclick = () => api('/api/clipboard', { json: { text: clip.value } }).then(() => toast('Copied to the PC clipboard')).catch(fail);
-  $('#clip-paste').onclick = () => api('/api/clipboard', { json: { text: clip.value, paste: true } }).then(() => toast('Pasted on the PC')).catch(fail);
+  $('#clip-set').onclick = () => api('/api/clipboard', { json: { text: clip.value } }).then(() => toast(L('Copied to the PC clipboard'))).catch(fail);
+  $('#clip-paste').onclick = () => api('/api/clipboard', { json: { text: clip.value, paste: true } }).then(() => toast(L('Pasted on the PC'))).catch(fail);
   $('#clip-get').onclick = async () => {
     try {
       const r = await api('/api/clipboard');
       clip.value = r.text || '';
       if (navigator.clipboard && window.isSecureContext && r.text) {
-        try { await navigator.clipboard.writeText(r.text); toast('Copied to this device too'); return; } catch (e) { /* fall through */ }
+        try { await navigator.clipboard.writeText(r.text); toast(L('Copied to this device too')); return; } catch (e) { /* fall through */ }
       }
-      toast(r.text ? 'Got the PC clipboard' : "The PC clipboard has no text");
+      toast(r.text ? L('Got the PC clipboard') : L('The PC clipboard has no text'));
     } catch (e) { fail(e); }
   };
 }
@@ -723,9 +731,25 @@ function setupFiles() {
     buzz(15);
     itemSheet(S.items[+el.dataset.i]);
   });
+  if (isIOS) longPress(list, '.fi', (el) => itemSheet(S.items[+el.dataset.i]));
   const v = $('#v-files');
   v.addEventListener('dragover', (e) => { if (e.dataTransfer && [...e.dataTransfer.types].includes('Files')) e.preventDefault(); });
   v.addEventListener('drop', (e) => { if (!e.dataTransfer || !e.dataTransfer.files.length) return; e.preventDefault(); uploadFiles(e.dataTransfer.files); });
+}
+
+// iPhones and iPads never send "contextmenu" for a long press, so time it here.
+function longPress(box, sel, fn) {
+  let timer = 0, x = 0, y = 0, fired = false;
+  const stop = () => { clearTimeout(timer); timer = 0; };
+  box.addEventListener('pointerdown', (e) => {
+    const el = e.target.closest(sel);
+    stop(); fired = false; x = e.clientX; y = e.clientY;
+    if (el && e.isPrimary) timer = setTimeout(() => { fired = true; fn(el); }, 500);
+  });
+  box.addEventListener('pointermove', (e) => { if (Math.hypot(e.clientX - x, e.clientY - y) > 10) stop(); });
+  for (const ev of ['pointerup', 'pointercancel', 'scroll']) box.addEventListener(ev, stop);
+  // The finger lifting after a long press must not also open the item.
+  box.addEventListener('click', (e) => { if (fired) { fired = false; e.stopPropagation(); e.preventDefault(); } }, true);
 }
 
 async function loadDir(r, p, push = true) {
@@ -745,7 +769,7 @@ const reload = () => loadDir(S.root, S.path, false);
 
 function sortedItems() {
   const by = S.set.sort;
-  const cmp = new Intl.Collator(undefined, { numeric: true, sensitivity: 'base' });
+  const cmp = new Intl.Collator(LOCALE, { numeric: true, sensitivity: 'base' });
   return S.items.map((it, i) => ({ it, i })).sort((a, b) => {
     if (a.it.dir !== b.it.dir) return a.it.dir ? -1 : 1;
     if (by === 'date') return b.it.mtime - a.it.mtime;
@@ -755,21 +779,27 @@ function sortedItems() {
 }
 
 function renderFiles() {
-  // breadcrumbs
-  const cr = $('#crumbs');
-  cr.innerHTML = '';
+  // shared folder, then the path inside it (on phones the path gets its own row)
+  const cr = $('#crumbs'), top = $('#froot');
+  cr.innerHTML = ''; top.innerHTML = '';
+  cr.hidden = !S.path;
   if (S.me.roots.length > 1) {
-    const sel = h(`<select aria-label="Shared folder">${S.me.roots.map((r) => `<option ${r === S.root ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>`);
+    const sel = h(`<select aria-label="${L('Shared folder')}">${S.me.roots.map((r) => `<option ${r === S.root ? 'selected' : ''}>${esc(r)}</option>`).join('')}</select>`);
     sel.onchange = () => loadDir(sel.value, '');
-    cr.append(sel);
+    top.append(sel);
   } else {
     const b = h(`<button>${esc(S.root)}</button>`);
     b.onclick = () => loadDir(S.root, '');
-    cr.append(b);
+    top.append(b);
   }
   const parts = S.path ? S.path.split('/') : [];
+  if (parts.length) {
+    const up = h(`<button class="btn icon" title="${L('Up')}">${ic('up')}</button>`);
+    up.onclick = () => loadDir(S.root, parts.slice(0, -1).join('/'));
+    cr.append(up);
+  }
   parts.forEach((part, i) => {
-    cr.append(h('<span class="sep">/</span>'));
+    if (i) cr.append(h('<span class="sep">/</span>'));
     const b = h(`<button>${esc(part)}</button>`);
     b.onclick = () => loadDir(S.root, parts.slice(0, i + 1).join('/'));
     cr.append(b);
@@ -778,20 +808,18 @@ function renderFiles() {
 
   // toolbar
   const t = $('#ftools');
-  const sortLabel = { name: 'Name', date: 'Newest', size: 'Largest' }[S.set.sort];
+  const sortLabel = { name: L('Name'), date: L('Newest'), size: L('Largest') }[S.set.sort];
   t.innerHTML = `
-    <button class="btn icon" data-a="up" title="Up" ${S.path ? '' : 'disabled'}>${ic('up')}</button>
-    <button class="btn icon" data-a="refresh" title="Refresh">${ic('refresh')}</button>
-    <button class="btn" data-a="sort" title="Sort">${ic('sort')}<span class="small">${sortLabel}</span></button>
-    <button class="btn icon" data-a="view" title="Grid / list">${ic(S.set.view === 'grid' ? 'list' : 'grid')}</button>
-    <button class="btn icon ${S.selecting ? 'on' : ''}" data-a="select" title="Select">${ic('select')}</button>
-    <button class="btn icon" data-a="more" title="This folder">${ic('more')}</button>
-    <button class="btn primary" data-a="add" title="Upload">${ic('upload')}<span class="small">Send here</span></button>`;
+    <button class="btn icon wideonly" data-a="refresh" title="${L('Refresh')}">${ic('refresh')}</button>
+    <button class="btn" data-a="sort" title="${L('Sort')}">${ic('sort')}<span class="small">${sortLabel}</span></button>
+    <button class="btn icon" data-a="view" title="${L('Grid / list')}">${ic(S.set.view === 'grid' ? 'list' : 'grid')}</button>
+    <button class="btn icon ${S.selecting ? 'on' : ''}" data-a="select" title="${L('Select')}">${ic('select')}</button>
+    <button class="btn icon" data-a="more" title="${L('This folder')}">${ic('more')}</button>
+    <button class="btn primary" data-a="add" title="${L('Upload')}">${ic('upload')}<span class="small wideonly">${L('Send here')}</span></button>`;
   t.onclick = (e) => {
     const a = e.target.closest('[data-a]');
     if (!a) return;
     switch (a.dataset.a) {
-      case 'up': loadDir(S.root, S.path.split('/').slice(0, -1).join('/')); break;
       case 'refresh': reload(); break;
       case 'sort': S.set.sort = { name: 'date', date: 'size', size: 'name' }[S.set.sort]; saveSet(); renderFiles(); break;
       case 'view': S.set.view = S.set.view === 'grid' ? 'rows' : 'grid'; saveSet(); renderFiles(); break;
@@ -820,7 +848,7 @@ function renderFiles() {
   }, { root: list, rootMargin: '300px' });
 
   if (!S.items.length) {
-    list.innerHTML = `<div class="empty">${ic('folder')}<p>This folder is empty.<br>Tap <b>Send here</b> to put files in it.</p></div>`;
+    list.innerHTML = `<div class="empty">${ic('upload')}<p>${L('This folder is empty.<br>Tap <b>Send here</b> to put files in it.')}</p></div>`;
     return;
   }
   const frag = document.createDocumentFragment();
@@ -882,8 +910,8 @@ function toggleSel(it, el) {
 function renderSelbar() {
   const sb = $('#selbar');
   const n = S.sel.size;
-  sb.innerHTML = `<span class="grow">${n} selected</span>
-    <button class="btn" data-s="all">All</button>
+  sb.innerHTML = `<span class="grow">${L('{n} selected', { n })}</span>
+    <button class="btn" data-s="all">${L('All')}</button>
     <button class="btn" data-s="dl" ${n ? '' : 'disabled'}>${ic('download')}</button>
     <button class="btn" data-s="cast" ${n ? '' : 'disabled'}>${ic('cast')}</button>
     <button class="btn danger" data-s="trash" ${n ? '' : 'disabled'}>${ic('trash')}</button>
@@ -898,7 +926,7 @@ function renderSelbar() {
       case 'dl': downloadMany(names); break;
       case 'cast': {
         const media = names.filter((x) => !x.dir && MEDIA.includes(x.kind));
-        if (!media.length) { toast('Pick photos, videos or music to cast.'); break; }
+        if (!media.length) { toast(L('Pick photos, videos or music to cast.')); break; }
         Cast.pick((target) => Cast.send(target, S.root, media.map((x) => join(S.path, x.name)), 0));
         break;
       }
@@ -942,7 +970,8 @@ function openSigned(url, mime) {
   } else window.open(abs, '_blank', 'noopener');
 }
 const openOnPc = (root, p, reveal = false) => api('/api/open', { json: { r: root, p, reveal } })
-  .then(() => toast(reveal ? 'Shown on the PC' : 'Opened on ' + S.me.host)).catch(fail);
+  .then(() => toast(reveal ? L('Shown on the PC') : L('Opened on {name}', { name: S.me.host }))).catch(fail);
+const winHost = () => S.me.os === 'Windows'; // Recycle Bin there, Trash elsewhere
 
 // ---------------------------------------------------------------- sheets
 const Sheet = {
@@ -969,48 +998,49 @@ function itemSheet(it) {
   const p = join(S.path, it.name), root = S.root;
   const items = [];
   if (it.dir) {
-    items.push({ icon: 'folder', label: 'Open', fn: () => loadDir(root, p) });
-    items.push({ icon: 'download', label: 'Download as .zip', sub: 'Keeps folders and dates', fn: () => download('/api/zip?' + q({ r: root, p })) });
-    items.push({ icon: 'slideshow', label: 'Slideshow to…', keep: true, fn: () => castFolder(root, p) });
-    items.push({ icon: 'monitor', label: 'Open on ' + S.me.host, fn: () => openOnPc(root, p) });
+    items.push({ icon: 'folder', label: L('Open'), fn: () => loadDir(root, p) });
+    items.push({ icon: 'download', label: L('Download as .zip'), sub: L('Keeps folders and dates'), fn: () => download('/api/zip?' + q({ r: root, p })) });
+    items.push({ icon: 'slideshow', label: L('Slideshow to…'), keep: true, fn: () => castFolder(root, p) });
+    items.push({ icon: 'monitor', label: L('Open on {name}', { name: S.me.host }), fn: () => openOnPc(root, p) });
   } else {
-    if (MEDIA.includes(it.kind)) items.push({ icon: 'eye', label: 'View here', fn: () => Viewer.openFolder(it) });
-    items.push({ icon: 'external', label: isAndroid ? 'Open with app…' : 'Open in new tab', sub: isAndroid ? 'Your phone’s own player, gallery or viewer' : '', fn: () => openExternal(root, p) });
-    items.push({ icon: 'download', label: 'Download', sub: 'Original file, untouched', fn: () => download(fileUrl(root, p, true)) });
-    if (MEDIA.includes(it.kind)) items.push({ icon: 'cast', label: 'Play on…', keep: true, fn: () => Cast.pick((t) => Cast.sendFromFolder(t, it)) });
-    items.push({ icon: 'send', label: 'Send to device…', keep: true, fn: () => sendSheet(root, p) });
-    items.push({ icon: 'monitor', label: 'Open on ' + S.me.host, fn: () => openOnPc(root, p) });
-    items.push({ icon: 'folder', label: 'Show in folder on ' + S.me.host, fn: () => openOnPc(root, p, true) });
+    if (MEDIA.includes(it.kind)) items.push({ icon: 'eye', label: L('View here'), fn: () => Viewer.openFolder(it) });
+    items.push({ icon: 'external', label: isAndroid ? L('Open with app…') : L('Open in new tab'), sub: isAndroid ? L('Your phone’s own player, gallery or viewer') : '', fn: () => openExternal(root, p) });
+    items.push({ icon: 'download', label: L('Download'), sub: L('Original file, untouched'), fn: () => download(fileUrl(root, p, true)) });
+    if (MEDIA.includes(it.kind)) items.push({ icon: 'cast', label: L('Play on…'), keep: true, fn: () => Cast.pick((t) => Cast.sendFromFolder(t, it)) });
+    items.push({ icon: 'send', label: L('Send to device…'), keep: true, fn: () => sendSheet(root, p) });
+    items.push({ icon: 'monitor', label: L('Open on {name}', { name: S.me.host }), fn: () => openOnPc(root, p) });
+    items.push({ icon: 'folder', label: L('Show in folder on {name}', { name: S.me.host }), fn: () => openOnPc(root, p, true) });
   }
-  items.push({ icon: 'edit', label: 'Rename', keep: true, fn: () => renameSheet(it, root, p) });
-  items.push({ icon: 'trash', label: 'Move to Recycle Bin', danger: true, keep: true, fn: () => confirmTrash([p]) });
-  Sheet.open({ title: it.name, sub: it.dir ? 'Folder' : `${fmtSize(it.size)} · ${fmtDate(it.mtime)}`, icon: kindIcon(it.kind), items });
+  items.push({ icon: 'edit', label: L('Rename'), keep: true, fn: () => renameSheet(it, root, p) });
+  items.push({ icon: 'trash', label: winHost() ? L('Move to Recycle Bin') : L('Move to Trash'), danger: true, keep: true, fn: () => confirmTrash([p]) });
+  Sheet.open({ title: it.name, sub: it.dir ? L('Folder') : `${fmtSize(it.size)} · ${fmtDate(it.mtime)}`, icon: kindIcon(it.kind), items });
 }
 
 function folderSheet() {
   const root = S.root, p = S.path;
   const items = [
-    { icon: 'slideshow', label: 'Slideshow this folder to…', keep: true, fn: () => castFolder(root, p) },
-    { icon: 'download', label: 'Download folder as .zip', sub: 'Keeps folders and dates', fn: () => download('/api/zip?' + q({ r: root, p })) },
-    { icon: 'monitor', label: 'Open on ' + S.me.host, fn: () => openOnPc(root, p) },
+    { icon: 'refresh', label: L('Refresh'), fn: reload },
+    { icon: 'slideshow', label: L('Slideshow this folder to…'), keep: true, fn: () => castFolder(root, p) },
+    { icon: 'download', label: L('Download folder as .zip'), sub: L('Keeps folders and dates'), fn: () => download('/api/zip?' + q({ r: root, p })) },
+    { icon: 'monitor', label: L('Open on {name}', { name: S.me.host }), fn: () => openOnPc(root, p) },
   ];
-  Sheet.open({ title: p ? p.split('/').pop() : root, sub: 'This folder', icon: 'folder', items });
+  Sheet.open({ title: p ? p.split('/').pop() : root, sub: L('This folder'), icon: 'folder', items });
 }
 
 function addSheet() {
   Sheet.open({
-    title: 'Send to this folder', sub: (S.root + (S.path ? '/' + S.path : '')), icon: 'upload',
+    title: L('Send to this folder'), sub: (S.root + (S.path ? '/' + S.path : '')), icon: 'upload',
     items: [
-      { icon: 'upload', label: 'Files…', sub: 'Photos keep their original data', fn: () => $('#up-files').click() },
-      { icon: 'folderUp', label: 'A whole folder…', sub: 'Keeps the folder structure', fn: () => $('#up-dir').click() },
-      { icon: 'folderPlus', label: 'New folder', keep: true, fn: () => nameSheet('New folder', '', async (name) => { await api('/api/mkdir', { json: { r: S.root, p: S.path, name } }); reload(); }) },
+      { icon: 'upload', label: L('Files…'), sub: L('Photos keep their original data'), fn: () => $('#up-files').click() },
+      ...('webkitdirectory' in $('#up-dir') ? [{ icon: 'folderUp', label: L('A whole folder…'), sub: L('Keeps the folder structure'), fn: () => $('#up-dir').click() }] : []),
+      { icon: 'folderPlus', label: L('New folder'), keep: true, fn: () => nameSheet(L('New folder'), '', async (name) => { await api('/api/mkdir', { json: { r: S.root, p: S.path, name } }); reload(); }) },
     ],
   });
 }
 
 function nameSheet(title, value, save) {
   const body = h(`<div class="sheet-form"><input class="inp" maxlength="240"><div class="row end" style="margin-top:10px">
-    <button class="btn" data-x>Cancel</button><button class="btn primary" data-ok>Save</button></div></div>`);
+    <button class="btn" data-x>${L('Cancel')}</button><button class="btn primary" data-ok>${L('Save')}</button></div></div>`);
   const inp = $('input', body);
   inp.value = value;
   const go = async () => {
@@ -1024,41 +1054,44 @@ function nameSheet(title, value, save) {
   Sheet.open({ title, icon: 'edit', body });
   setTimeout(() => { inp.focus(); const dot = value.lastIndexOf('.'); inp.setSelectionRange(0, dot > 0 ? dot : value.length); }, 60);
 }
-const renameSheet = (it, root, p) => nameSheet('Rename', it.name, async (name) => { await api('/api/rename', { json: { r: root, p, name } }); reload(); });
+const renameSheet = (it, root, p) => nameSheet(L('Rename'), it.name, async (name) => { await api('/api/rename', { json: { r: root, p, name } }); reload(); });
 
 function confirmTrash(paths) {
-  const body = h(`<div class="sheet-form"><p class="muted">${paths.length === 1 ? esc(paths[0].split('/').pop()) : paths.length + ' items'} will go to the PC's ${S.me.os === 'Windows' ? 'Recycle Bin' : 'Trash'}. You can restore ${paths.length === 1 ? 'it' : 'them'} from there.</p>
-    <div class="row end"><button class="btn" data-x>Cancel</button><button class="btn danger" data-ok>${ic('trash')} Move</button></div></div>`);
+  const bin = winHost() ? L('Recycle Bin') : L('Trash');
+  const body = h(`<div class="sheet-form"><p class="muted">${paths.length === 1
+    ? L("{name} will go to the PC's {bin}. You can restore it from there.", { name: esc(paths[0].split('/').pop()), bin })
+    : L("{n} items will go to the PC's {bin}. You can restore them from there.", { n: paths.length, bin })}</p>
+    <div class="row end"><button class="btn" data-x>${L('Cancel')}</button><button class="btn danger" data-ok>${ic('trash')} ${L('Move')}</button></div></div>`);
   $('[data-x]', body).onclick = () => Sheet.close();
   $('[data-ok]', body).onclick = async () => {
     try {
       const r = await api('/api/delete', { json: { r: S.root, paths } });
       Sheet.close();
-      toast(`Moved ${r.trashed} item${r.trashed === 1 ? '' : 's'} to the ${S.me.os === 'Windows' ? 'Recycle Bin' : 'Trash'}`);
+      toast(r.trashed === 1 ? L('Moved 1 item to the {bin}', { bin }) : L('Moved {n} items to the {bin}', { n: r.trashed, bin }));
       S.selecting = false;
       reload();
     } catch (e) { fail(e); }
   };
-  Sheet.open({ title: 'Move to ' + (S.me.os === 'Windows' ? 'Recycle Bin' : 'Trash') + '?', icon: 'trash', body });
+  Sheet.open({ title: winHost() ? L('Move to Recycle Bin?') : L('Move to Trash?'), icon: 'trash', body });
 }
 
 function sendSheet(root, p) {
   const others = S.clients.filter((c) => c.id !== S.myId);
   if (!others.length) {
-    Sheet.open({ title: 'Send to device', icon: 'send', body: h('<div class="sheet-form"><p class="muted">No other device is connected right now. Open Grim\'s Tether on it first.</p></div>') });
+    Sheet.open({ title: L('Send to device'), icon: 'send', body: h(`<div class="sheet-form"><p class="muted">${L("No other device is connected right now. Open Grim's Tether on it first.")}</p></div>`) });
     return;
   }
   Sheet.open({
-    title: 'Send to device', sub: 'They get a notification to open or save it', icon: 'send',
-    items: others.map((c) => ({ icon: c.kind === 'phone' ? 'phone' : 'monitor', label: c.name, sub: c.screen ? 'Screen' : '', fn: () => send({ t: 'offer', target: c.id, r: root, p }) })),
+    title: L('Send to device'), sub: L('They get a notification to open or save it'), icon: 'send',
+    items: others.map((c) => ({ icon: c.kind === 'phone' ? 'phone' : 'monitor', label: c.name, sub: c.screen ? L('Screen') : '', fn: () => send({ t: 'offer', target: c.id, r: root, p }) })),
   });
 }
 
 async function castFolder(root, p) {
   try {
     const d = await api('/api/list?' + q({ r: root, p }));
-    const media = d.items.filter((x) => !x.dir && MEDIA.includes(x.kind)).sort((a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }));
-    if (!media.length) { Sheet.close(); toast('No photos, videos or music in that folder.'); return; }
+    const media = d.items.filter((x) => !x.dir && MEDIA.includes(x.kind)).sort((a, b) => a.name.localeCompare(b.name, LOCALE, { numeric: true }));
+    if (!media.length) { Sheet.close(); toast(L('No photos, videos or music in that folder.')); return; }
     Cast.pick((t) => Cast.send(t, root, media.map((x) => join(p, x.name)), 0));
   } catch (e) { fail(e); }
 }
@@ -1087,9 +1120,9 @@ async function uploadFiles(fileList) {
         x.upload.onprogress = (e) => draw(name, e.loaded);
         x.onload = () => {
           if (x.status < 300) res();
-          else { let m = x.statusText; try { m = JSON.parse(x.responseText).error || m; } catch (e) { /* ignore */ } rej(new Error(m)); }
+          else { let m = x.statusText; try { m = trPc(JSON.parse(x.responseText).error || m); } catch (e) { /* ignore */ } rej(new Error(m)); }
         };
-        x.onerror = () => rej(new Error('Upload failed: the connection dropped.'));
+        x.onerror = () => rej(new Error(L('Upload failed: the connection dropped.')));
         x.send(f);
       });
       ok++;
@@ -1097,18 +1130,112 @@ async function uploadFiles(fileList) {
     base += f.size;
   }
   box.hidden = true;
-  toast(`Sent ${ok} of ${files.length} file${files.length === 1 ? '' : 's'} to ${root}${dir ? '/' + dir : ''}`);
+  const where = root + (dir ? '/' + dir : '');
+  toast(files.length === 1 && ok ? L('Sent 1 file to {where}', { where }) : L('Sent {ok} of {n} files to {where}', { ok, n: files.length, where }));
   if (S.root === root && S.path === dir) reload();
 }
 
 function onOffer(m) {
   const it = m.item;
   const actions = [];
-  if (MEDIA.includes(it.kind)) actions.push({ label: 'View', fn: () => Viewer.open([{ name: it.name, kind: it.kind, src: it.url, mime: it.mime }], 0) });
-  actions.push({ label: isAndroid ? 'Open with…' : 'Open', fn: () => openSigned(it.url, it.mime) });
-  actions.push({ label: 'Save', fn: () => download(it.url + '?dl=1') });
-  toast(`${m.from} sent you ${it.name} (${fmtSize(it.size)})`, { actions });
+  if (MEDIA.includes(it.kind)) actions.push({ label: L('View'), fn: () => Viewer.open([{ name: it.name, kind: it.kind, src: it.url, mime: it.mime }], 0) });
+  actions.push({ label: isAndroid ? L('Open with…') : L('Open'), fn: () => openSigned(it.url, it.mime) });
+  actions.push({ label: L('Save'), fn: () => download(it.url + '?dl=1') });
+  toast(L('{from} sent you {name} ({size})', { from: m.from, name: it.name, size: fmtSize(it.size) }), { actions });
   buzz([20, 60, 20]);
+}
+
+/**
+ * Double tap / double click zooms in on that spot (and back out), pinch or wheel zooms freely, one
+ * finger drags the picture about. `swipe(±1)` is a sideways flick while not zoomed.
+ */
+function zoomable(box, el, swipe) {
+  const video = el.tagName === 'VIDEO', MAX = 8;
+  const ptrs = new Map();
+  let s = 1, x = 0, y = 0;         // current zoom and offset from the middle
+  let from = null, moved = false, many = false, lastTap = null, eat = false, playTimer = 0, wasPaused = true;
+
+  const place = (glide) => {
+    const r = box.getBoundingClientRect();
+    const nw = el.naturalWidth || el.videoWidth || r.width, nh = el.naturalHeight || el.videoHeight || r.height;
+    const fit = Math.min(r.width / nw, r.height / nh);
+    const mx = Math.max(0, (nw * fit * s - r.width) / 2), my = Math.max(0, (nh * fit * s - r.height) / 2);
+    x = Math.min(mx, Math.max(-mx, x)); y = Math.min(my, Math.max(-my, y));
+    el.style.transition = glide ? 'transform .2s' : 'none';
+    el.style.transform = s === 1 ? '' : `translate(${x}px, ${y}px) scale(${s})`;
+    box.classList.toggle('zoomed', s > 1);
+    if (video) el.controls = s === 1; // the controls would be magnified off the screen
+  };
+  const at = (cx, cy) => { const r = box.getBoundingClientRect(); return [cx - r.left - r.width / 2, cy - r.top - r.height / 2]; };
+  const zoomTo = (ns, cx, cy, glide) => {
+    const [px, py] = at(cx, cy);
+    ns = ns <= 1 || (ns < s && ns < 1.05) ? 1 : Math.min(MAX, ns); // snap shut only on the way out
+    x = px - (px - x) * (ns / s); y = py - (py - y) * (ns / s); s = ns;
+    place(glide);
+  };
+  const mid = () => {
+    const [a, b] = [...ptrs.values()];
+    return { d: Math.hypot(a.x - b.x, a.y - b.y) || 1, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
+  };
+
+  const lastTapFresh = (e) => lastTap && e.timeStamp - lastTap.t < 320 && Math.hypot(e.clientX - lastTap.x, e.clientY - lastTap.y) < 40;
+
+  box.addEventListener('pointerdown', (e) => {
+    if (e.button > 0) return;
+    // Leave the video's own buttons and timeline alone.
+    if (video && s === 1 && e.clientY > box.getBoundingClientRect().bottom - 90) return;
+    if (e.isPrimary) ptrs.clear(); // a mouse let go over the arrows never told us
+    if (video && s === 1 && !lastTapFresh(e)) wasPaused = el.paused;
+    if (!ptrs.size) { moved = many = false; from = { x: e.clientX, y: e.clientY }; }
+    ptrs.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (ptrs.size > 1) many = true;
+    if (s > 1 || many) try { box.setPointerCapture(e.pointerId); } catch (x2) { /* ignore */ }
+  });
+  box.addEventListener('pointermove', (e) => {
+    const p = ptrs.get(e.pointerId);
+    if (!p) return;
+    if (e.pointerType === 'mouse' && !e.buttons) { ptrs.delete(e.pointerId); return; }
+    const was = ptrs.size === 2 ? mid() : null;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y;
+    p.x = e.clientX; p.y = e.clientY;
+    if (from && Math.hypot(p.x - from.x, p.y - from.y) > 8) moved = true;
+    if (was) {
+      const now = mid();
+      x += now.x - was.x; y += now.y - was.y;
+      zoomTo(Math.max(1, s * (now.d / was.d)), now.x, now.y);
+    } else if (s > 1 && ptrs.size === 1 && moved) { x += dx; y += dy; place(); }
+  });
+  const up = (e) => {
+    if (!ptrs.delete(e.pointerId) || ptrs.size) return;
+    if (e.type === 'pointercancel') { lastTap = null; return; }
+    if (moved || many) {
+      lastTap = null;
+      const dx = e.clientX - from.x, dy = e.clientY - from.y;
+      if (s === 1 && !many && swipe && Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) swipe(dx < 0 ? 1 : -1);
+      return;
+    }
+    const t = e.timeStamp;
+    if (lastTapFresh(e)) {
+      lastTap = null; eat = true;
+      clearTimeout(playTimer);
+      // The first click of a double click already reached the player: put it back how it was.
+      if (video && s === 1 && el.paused !== wasPaused) { if (wasPaused) el.pause(); else el.play().catch(() => {}); }
+      zoomTo(s > 1 ? 1 : 2.5, e.clientX, e.clientY, true);
+      setTimeout(() => { eat = false; }, 60);
+      return;
+    }
+    lastTap = { t, x: e.clientX, y: e.clientY };
+    // Zoomed video has no controls, so one tap plays or pauses it.
+    if (video && s > 1) playTimer = setTimeout(() => { if (el.paused) el.play().catch(() => {}); else el.pause(); }, 330);
+  };
+  box.addEventListener('pointerup', up);
+  box.addEventListener('pointercancel', up);
+  // The second tap is ours: keep the video player from also skipping, pausing or going full-screen.
+  for (const ev of ['touchend', 'click', 'dblclick']) {
+    box.addEventListener(ev, (e) => { if (eat || (video && ev === 'dblclick')) { if (e.cancelable) e.preventDefault(); if (video) e.stopPropagation(); } }, { capture: true, passive: false });
+  }
+  box.addEventListener('wheel', (e) => { e.preventDefault(); zoomTo(s * Math.exp(-e.deltaY / 400), e.clientX, e.clientY); }, { passive: false });
+  el.draggable = false;
 }
 
 // =====================================================================================
@@ -1165,11 +1292,11 @@ const Viewer = {
     const many = this.list.length > 1;
     el.innerHTML = `<div class="media"></div>
       <div class="vbar">
-        <button class="btn icon" data-v="x" title="Close">${ic('x')}</button>
+        <button class="btn icon" data-v="x" title="${L('Close')}">${ic('x')}</button>
         <div class="grow">${esc(it.name)} ${many ? `<span class="muted small">${this.i + 1} / ${this.list.length}</span>` : ''}</div>
-        <button class="btn icon" data-v="ext" title="${isAndroid ? 'Open with app' : 'Open in new tab'}">${ic('external')}</button>
-        ${it.path ? `<button class="btn icon" data-v="dl" title="Download">${ic('download')}</button>
-        <button class="btn icon" data-v="cast" title="Play on…">${ic('cast')}</button>` : ''}
+        <button class="btn icon" data-v="ext" title="${isAndroid ? L('Open with app') : L('Open in new tab')}">${ic('external')}</button>
+        ${it.path ? `<button class="btn icon" data-v="dl" title="${L('Download')}">${ic('download')}</button>
+        <button class="btn icon" data-v="cast" title="${L('Play on…')}">${ic('cast')}</button>` : ''}
       </div>
       ${many ? `<button class="vnav prev" data-v="prev">${ic('left')}</button><button class="vnav next" data-v="next">${ic('right')}</button>` : ''}`;
     const media = $('.media', el);
@@ -1183,8 +1310,10 @@ const Viewer = {
         full.src = it.src;
       } else img.src = it.src;
       media.append(img);
+      zoomable(media, img, many ? (d) => this.step(d) : null);
     } else if (it.kind === 'video') {
       media.append(h(`<video controls autoplay playsinline preload="metadata" src="${esc(it.src)}"></video>`));
+      zoomable(media, $('video', media), null);
     } else {
       media.append(h(`<div class="vmsg"><div style="margin-bottom:12px">${ic('audio')}</div><b>${esc(it.name)}</b><br><br><audio controls autoplay src="${esc(it.src)}"></audio></div>`));
     }
@@ -1208,16 +1337,6 @@ const Viewer = {
         }
       }
     };
-    // swipe between photos
-    if (it.kind === 'image' && many) {
-      let sx = null, sy = 0;
-      media.onpointerdown = (e) => { sx = e.clientX; sy = e.clientY; };
-      media.onpointerup = (e) => {
-        if (sx == null) return;
-        const dx = e.clientX - sx, dy = e.clientY - sy; sx = null;
-        if (Math.abs(dx) > 60 && Math.abs(dx) > Math.abs(dy) * 1.5) this.step(dx < 0 ? 1 : -1);
-      };
-    }
     this.poke();
   },
 };
@@ -1260,7 +1379,9 @@ const Screen = {
   },
   fullscreen() {
     const el = document.documentElement;
-    if (!document.fullscreenElement && el.requestFullscreen) el.requestFullscreen({ navigationUI: 'hide' }).catch(() => {});
+    const go = el.requestFullscreen || el.webkitRequestFullscreen; // older TV browsers and Safari
+    if (document.fullscreenElement || document.webkitFullscreenElement || !go) return;
+    try { const p = go.call(el, { navigationUI: 'hide' }); if (p) p.catch(() => {}); } catch (e) { /* not allowed right now */ }
   },
   async keepAwake() {
     try { if ('wakeLock' in navigator && !this.wake) { this.wake = await navigator.wakeLock.request('screen'); this.wake.addEventListener('release', () => { this.wake = null; }); } } catch (e) { /* needs HTTPS */ }
@@ -1272,10 +1393,10 @@ const Screen = {
     this.idleTimer = setTimeout(() => el.classList.add('idle'), 3000);
   },
   bar(title) {
-    return `<div class="vbar"><button class="btn icon" data-s="x" title="${this.temp ? 'Close' : 'Stop being a screen'}">${ic('x')}</button>
+    return `<div class="vbar"><button class="btn icon" data-s="x" title="${this.temp ? L('Close') : L('Stop being a screen')}">${ic('x')}</button>
       <div class="grow">${esc(title)}</div>
       ${this.items.length > 1 ? `<button class="btn icon" data-s="prev">${ic('prev')}</button><button class="btn icon" data-s="next">${ic('next')}</button>` : ''}
-      ${this.items.length ? `<button class="btn icon" data-s="stop" title="Stop">${ic('stop')}</button>` : ''}</div>`;
+      ${this.items.length ? `<button class="btn icon" data-s="stop" title="${L('Stop')}">${ic('stop')}</button>` : ''}</div>`;
   },
   wire() {
     $('#screen').onclick = (e) => {
@@ -1294,7 +1415,7 @@ const Screen = {
     this.clearMedia();
     const el = $('#screen');
     el.innerHTML = `<div class="ready"><div class="brand"><span class="mark"></span></div><h2>${esc(S.set.name || S.me.device.name)}</h2>
-      <p>Ready. Cast photos, videos or music here from <b>Files</b> on any of your devices.</p></div>${this.bar('Screen')}`;
+      <p>${L('Ready. Cast photos, videos or music here from <b>Files</b> on any of your devices.')}</p></div>${this.bar(L('Screen'))}`;
     this.wire();
     this.poke();
     this.report();
@@ -1312,7 +1433,7 @@ const Screen = {
   show() {
     this.clearMedia();
     const it = this.items[this.i], el = $('#screen');
-    el.innerHTML = `<div class="media"></div>${this.bar(it.name + (this.from ? ' · from ' + this.from : ''))}`;
+    el.innerHTML = `<div class="media"></div>${this.bar(it.name + (this.from ? ' · ' + L('from {name}', { name: this.from }) : ''))}`;
     const media = $('.media', el);
     if (it.kind === 'image') {
       media.append(h(`<img alt="" src="${esc(it.url)}">`));
@@ -1322,15 +1443,15 @@ const Screen = {
       media.append(v);
       v.addEventListener('ended', () => { if (this.items.length > 1) this.step(1); else this.report(); });
       ['play', 'pause', 'loadedmetadata', 'seeked'].forEach((ev) => v.addEventListener(ev, () => this.report()));
-      v.addEventListener('error', () => { media.innerHTML = `<div class="vmsg">This device can't play <b>${esc(it.name)}</b>.<br>Try casting to the PC or a TV (DLNA) instead.</div>`; this.report(); });
+      v.addEventListener('error', () => { media.innerHTML = `<div class="vmsg">${L("This device can't play <b>{name}</b>.<br>Try casting to the PC or a TV (DLNA) instead.", { name: esc(it.name) })}</div>`; this.report(); });
       v.play().catch(() => {
         v.muted = true;
         v.play().catch(() => {});
-        el.append(h(`<button class="btn primary unmute" data-s="unmute">${ic('volUp')} Tap for sound</button>`));
+        el.append(h(`<button class="btn primary unmute" data-s="unmute">${ic('volUp')} ${L('Tap for sound')}</button>`));
       });
       this.stateTimer = setInterval(() => this.report(), 1000);
     } else {
-      media.innerHTML = `<div class="vmsg">${ic('file')}<br><b>${esc(it.name)}</b><br>Only photos, videos and music can be shown here.</div>`;
+      media.innerHTML = `<div class="vmsg">${ic('file')}<br><b>${esc(it.name)}</b><br>${L('Only photos, videos and music can be shown here.')}</div>`;
     }
     this.wire();
     this.poke();
@@ -1378,17 +1499,17 @@ const Screen = {
 const Cast = {
   dlna: [], pollTimer: 0,
   targets() {
-    const list = [{ id: 'pc', name: S.me.host, sub: 'Opens in the PC’s own default app', icon: 'monitor' }];
+    const list = [{ id: 'pc', name: S.me.host, sub: L('Opens in the PC’s own default app'), icon: 'monitor' }];
     const others = S.clients.filter((c) => c.id !== S.myId).sort((a, b) => (b.screen - a.screen));
-    for (const c of others) list.push({ id: c.id, name: c.name, sub: c.screen ? 'Screen · plays the original file full-screen' : 'Plays in its browser', icon: c.screen ? 'tv' : (c.kind === 'phone' ? 'phone' : 'monitor') });
-    for (const d of this.dlna) list.push({ id: d.id, name: d.name, sub: 'TV / projector (DLNA) · ' + d.address, icon: 'tv' });
+    for (const c of others) list.push({ id: c.id, name: c.name, sub: c.screen ? L('Screen · plays the original file full-screen') : L('Plays in its browser'), icon: c.screen ? 'tv' : (c.kind === 'phone' ? 'phone' : 'monitor') });
+    for (const d of this.dlna) list.push({ id: d.id, name: d.name, sub: L('TV / projector (DLNA)') + ' · ' + d.address, icon: 'tv' });
     return list;
   },
-  /** Shows a "Play on…" chooser, then calls back with the target id. */
+  /** Shows a L('Play on…') chooser, then calls back with the target id. */
   pick(cb) {
     const items = this.targets().map((t) => ({ icon: t.icon, label: t.name, sub: t.sub, fn: () => { S.set.castTarget = t.id; saveSet(); cb(t.id); } }));
-    items.push({ icon: 'radar', label: 'Look for TVs & projectors', sub: 'DLNA renderers on your network', keep: true, fn: async () => { await this.scan(); this.pick(cb); } });
-    Sheet.open({ title: 'Play on…', icon: 'cast', items });
+    items.push({ icon: 'radar', label: L('Look for TVs & projectors'), sub: L('DLNA renderers on your network'), keep: true, fn: async () => { await this.scan(); this.pick(cb); } });
+    Sheet.open({ title: L('Play on…'), icon: 'cast', items });
   },
   send(target, root, paths, i) { send({ t: 'cast', target, r: root, list: paths, i }); },
   sendFromFolder(target, it) {
@@ -1396,24 +1517,24 @@ const Cast = {
     this.send(target, S.root, media.map((x) => join(S.path, x.name)), Math.max(0, media.indexOf(it)));
   },
   async scan() {
-    toast('Looking for TVs and projectors…', { ms: 2500 });
+    toast(L('Looking for TVs and projectors…'), { ms: 2500 });
     try {
       this.dlna = await api('/api/dlna?scan=1');
-      toast(this.dlna.length ? `Found ${this.dlna.length}` : 'None found. The TV/projector needs a DLNA or "media receiver" option turned on.', { ms: 4500 });
+      toast(this.dlna.length ? L('Found {n}', { n: this.dlna.length }) : L('None found. The TV/projector needs a DLNA or "media receiver" option turned on.'), { ms: 4500 });
     } catch (e) { fail(e); }
     if (S.view === 'cast') this.renderTargets();
   },
   render() {
     const v = $('#v-cast');
     v.innerHTML = `<div class="panel">
-      <div class="card"><h3>${ic('cast')} Play on</h3><div class="list" id="targets"></div></div>
-      <div class="card" id="np-card"><h3>${ic('play')} Remote for <span id="np-name" class="grow"></span></h3><div class="np" id="np"></div></div>
-      <div class="card"><h3>${ic('tv')} TVs &amp; projectors <span class="grow"></span><button class="btn" id="dlna-scan">${ic('radar')} Scan</button></h3>
-        <p class="muted small">Two ways to play on a TV or projector at full quality: open this page in its browser and use it as a screen (below), or turn on its DLNA / "media receiver" option and tap Scan. Either way it pulls the original file from the PC, so photos and videos keep their real size and orientation.</p>
+      <div class="card"><h3>${ic('cast')} ${L('Play on')}</h3><div class="list" id="targets"></div></div>
+      <div class="card" id="np-card"><h3>${ic('play')} ${L('Remote for')} <span id="np-name" class="grow"></span></h3><div class="np" id="np"></div></div>
+      <div class="card"><h3>${ic('tv')} ${L('TVs &amp; projectors')} <span class="grow"></span><button class="btn" id="dlna-scan">${ic('radar')} ${L('Scan')}</button></h3>
+        <p class="muted small">${L('Two ways to play on a TV or projector at full quality: open this page in its browser and use it as a screen (below), or turn on its DLNA / "media receiver" option and tap Scan. Either way it pulls the original file from the PC, so photos and videos keep their real size and orientation.')}</p>
       </div>
-      <div class="card"><h3>${ic('tv')} Use this device as a screen</h3>
-        <p class="muted small">Full-screen player that anything you cast lands on. Turn on <i>Start as a screen</i> in Settings to have it open straight into this.</p>
-        <button class="btn primary" id="be-screen">${ic('tv')} Use as screen</button>
+      <div class="card"><h3>${ic('tv')} ${L('Use this device as a screen')}</h3>
+        <p class="muted small">${L('Full-screen player that anything you cast lands on. Turn on <i>Start as a screen</i> in Settings to have it open straight into this.')}</p>
+        <button class="btn primary" id="be-screen">${ic('tv')} ${L('Use as screen')}</button>
       </div></div>`;
     $('#dlna-scan').onclick = () => this.scan();
     $('#be-screen').onclick = () => Screen.enter(false);
@@ -1441,7 +1562,7 @@ const Cast = {
     const t = this.targets().find((x) => x.id === S.set.castTarget);
     $('#np-name').textContent = t ? t.name : '';
     const isPc = S.set.castTarget === 'pc';
-    np.innerHTML = `<div class="title" id="np-title">${isPc ? 'Media keys for whatever is playing on the PC' : 'Nothing playing'}</div>
+    np.innerHTML = `<div class="title" id="np-title">${isPc ? L('Media keys for whatever is playing on the PC') : L('Nothing playing')}</div>
       ${isPc ? '' : `<input type="range" id="np-seek" min="0" max="1" step="0.1" value="0"><div class="times"><span id="np-t">0:00</span><span id="np-d">0:00</span></div>`}
       <div class="ctl">
         <button class="btn" data-c="prev">${ic('prev')}</button>
@@ -1479,7 +1600,7 @@ const Cast = {
     if (!st) return;
     const dlna = target.startsWith('dlna:');
     const playing = dlna ? st.state === 'PLAYING' : !st.paused && !st.idle;
-    $('#np-title').textContent = dlna ? (st.state || '').replace(/_/g, ' ').toLowerCase() : (st.idle ? 'Nothing playing' : `${st.name}${st.n > 1 ? `  (${st.i + 1} / ${st.n})` : ''}`);
+    $('#np-title').textContent = dlna ? L((st.state || '').replace(/_/g, ' ').toLowerCase()) : (st.idle ? L('Nothing playing') : `${st.name}${st.n > 1 ? `  (${st.i + 1} / ${st.n})` : ''}`);
     $('#np-toggle').innerHTML = ic(playing ? 'pause' : 'play');
     const seek = $('#np-seek');
     if (seek && document.activeElement !== seek) {
@@ -1514,8 +1635,8 @@ const Host = {
     const d = this.data;
     this.left = d.secondsLeft;
     if (!this.built) this.build();
-    if (d.code !== this.code) { this.code = d.code; this.drawQr(); }
-    $('#h-code').textContent = d.lockedFor > 0 ? 'locked' : d.code.slice(0, 3) + ' ' + d.code.slice(3);
+    if (d.code !== this.code || !$('#h-qr').src) { this.code = d.code; this.drawQr(); }
+    $('#h-code').textContent = d.lockedFor > 0 ? L('locked') : d.code.slice(0, 3) + ' ' + d.code.slice(3);
     this.drawTimer();
     this.drawDevices();
   },
@@ -1531,38 +1652,38 @@ const Host = {
     if (!d.urls.some((u) => u.url === this.url)) this.url = (d.urls[0] || { url: location.origin }).url;
     const v = $('#v-host');
     v.innerHTML = `<div class="panel">
-      <div class="card"><h3>${ic('phone')} Pair a device</h3>
+      <div class="card"><h3>${ic('phone')} ${L('Pair a device')}</h3>
         <div class="pairbox">
           <div class="qr"><img id="h-qr" alt="QR code"></div>
           <div>
-            <p class="muted small">Scan with the phone's camera, or open one of these addresses on it and type the code. The phone needs Tailscale on, or to be on the same Wi-Fi. Tailscale addresses are encrypted, home network ones are not.</p>
+            <p class="muted small">${L("Scan with the phone's camera, or open one of these addresses on it and type the code. The phone needs Tailscale on, or to be on the same Wi-Fi. Tailscale addresses are encrypted, home network ones are not.")}</p>
             <div class="code" id="h-code">——————</div>
             <div class="timer"><i id="h-timer"></i></div>
             <div class="urls" id="h-urls"></div>
           </div>
         </div>
       </div>
-      <div class="card"><h3>${ic('shield')} Paired devices</h3><div class="list" id="h-devs"></div>
-        <p class="muted small">Only these can connect. Revoke anything you don't recognise; it's cut off immediately.</p></div>
-      <div class="card"><h3>${ic('folder')} Shared folders</h3><div id="h-roots"></div>
-        <div class="row"><button class="btn" id="h-add-root">${ic('plus')} Add folder</button><span style="flex:1"></span><button class="btn primary" id="h-save-roots">Save</button></div>
-        <p class="muted small">Devices can browse, download, upload, rename and recycle inside these folders, and nothing outside them.</p></div>
-      <div class="card"><h3>${ic('link')} Install on phones (HTTPS)</h3><div id="h-ts"></div></div>
+      <div class="card"><h3>${ic('shield')} ${L('Paired devices')}</h3><div class="list" id="h-devs"></div>
+        <p class="muted small">${L("Only these can connect. Revoke anything you don't recognise; it's cut off immediately.")}</p></div>
+      <div class="card"><h3>${ic('folder')} ${L('Shared folders')}</h3><div id="h-roots"></div>
+        <div class="row"><button class="btn" id="h-add-root">${ic('plus')} ${L('Add folder')}</button><span style="flex:1"></span><button class="btn primary" id="h-save-roots">${L('Save')}</button></div>
+        <p class="muted small">${L('Devices can browse, download, upload, rename and recycle inside these folders, and nothing outside them.')}</p></div>
+      <div class="card"><h3>${ic('link')} ${L('Install on phones (HTTPS)')}</h3><div id="h-ts"></div></div>
       <div class="card"><h3>${ic('monitor')} ${esc(S.me.host)}</h3><div id="h-pc"></div></div>
     </div>`;
 
     const urls = $('#h-urls');
     for (const u of d.urls) {
-      const el = h(`<button class="url ${u.url === this.url ? 'on' : ''}"><span><small>${esc(u.label)}</small><code>${esc(u.url)}</code></span></button>`);
+      const el = h(`<button class="url ${u.url === this.url ? 'on' : ''}"><span><small>${esc(trPc(u.label))}</small><code>${esc(u.url)}</code></span></button>`);
       el.onclick = () => { this.url = u.url; $$('.url', urls).forEach((x) => x.classList.remove('on')); el.classList.add('on'); this.drawQr(); };
       urls.append(el);
     }
-    if (!d.urls.length) urls.innerHTML = '<p class="err">No network found. Connect to Wi-Fi or start Tailscale.</p>';
+    if (!d.urls.length) urls.innerHTML = `<p class="err">${L('No network found. Connect to Wi-Fi or start Tailscale.')}</p>`;
 
     // roots editor
     const roots = $('#h-roots');
     const addRow = (r) => {
-      const row = h(`<div class="rootrow"><input class="inp" placeholder="Name" value="${esc(r.name)}"><input class="inp" placeholder="${S.me.os === 'Windows' ? 'C:\\\\Shared' : '/home/you/SHARED'}" value="${esc(r.path)}"><button class="btn icon danger" title="Remove">${ic('x')}</button></div>`);
+      const row = h(`<div class="rootrow"><input class="inp" placeholder="${L('Name')}" value="${esc(r.name)}"><input class="inp" placeholder="${S.me.os === 'Windows' ? 'C:\\\\Shared' : '/home/you/SHARED'}" value="${esc(r.path)}"><button class="btn icon danger" title="${L('Remove')}">${ic('x')}</button></div>`);
       $('button', row).onclick = () => row.remove();
       roots.append(row);
     };
@@ -1574,24 +1695,24 @@ const Host = {
         await api('/api/host/roots', { json: { roots: list } });
         S.me = await api('/api/me');
         S.loaded = false; S.root = '';
-        toast('Shared folders saved');
+        toast(L('Shared folders saved'));
       } catch (e) { fail(e); }
     };
 
     // tailscale
     const ts = $('#h-ts');
     if (!d.tailscale.installed) {
-      ts.innerHTML = '<p class="muted small">Tailscale isn\'t installed here. Phones on the same Wi-Fi can still connect with the plain address above.</p>';
+      ts.innerHTML = `<p class="muted small">${L("Tailscale isn't installed here. Phones on the same Wi-Fi can still connect with the plain address above.")}</p>`;
     } else if (d.tailscale.https) {
-      ts.innerHTML = `<p class="small">On. Open <code>https://${esc(d.tailscale.dns)}</code> on the phone, pair, then use Chrome's menu → <b>Install app</b> / <b>Add to Home screen</b>. It opens straight to the trackpad like a normal app. Only your tailnet can reach it.</p>`;
+      ts.innerHTML = `<p class="small">${L("On. Open <code>{url}</code> on the phone, pair, then use the browser's menu → <b>Install app</b> / <b>Add to Home screen</b>. It opens straight to the trackpad like a normal app. Only your tailnet can reach it.", { url: 'https://' + esc(d.tailscale.dns) })}</p>`;
     } else {
-      ts.innerHTML = `<p class="muted small">Plain addresses work fine. For a proper installable app (and copy-to-phone clipboard, keep-screen-on), give it an HTTPS address that only your tailnet can reach. If this asks you to, turn on <b>HTTPS certificates</b> in the Tailscale admin console (DNS page), then press it again.</p>
-        <button class="btn primary" id="h-ts-go">${ic('shield')} Turn on HTTPS through Tailscale</button><pre class="out" id="h-ts-out" hidden></pre>`;
+      ts.innerHTML = `<p class="muted small">${L('Plain addresses work fine. For a proper installable app (and copy-to-phone clipboard, keep-screen-on), give it an HTTPS address that only your tailnet can reach. If this asks you to, turn on <b>HTTPS certificates</b> in the Tailscale admin console (DNS page), then press it again.')}</p>
+        <button class="btn primary" id="h-ts-go">${ic('shield')} ${L('Turn on HTTPS through Tailscale')}</button><pre class="out" id="h-ts-out" hidden></pre>`;
       $('#h-ts-go').onclick = async (e) => {
         e.target.disabled = true;
         try {
           const r = await api('/api/host/tailscale-https', { json: {} });
-          const out = $('#h-ts-out'); out.hidden = false; out.textContent = r.output || 'Done.';
+          const out = $('#h-ts-out'); out.hidden = false; out.textContent = r.output ? trPc(r.output) : L('Done.');
           this.built = false; setTimeout(() => this.refresh(), 1500);
         } catch (x) { fail(x); } finally { e.target.disabled = false; }
       };
@@ -1600,19 +1721,19 @@ const Host = {
     // pc
     const pc = $('#h-pc');
     pc.innerHTML = `
-      ${d.os === 'Windows' ? `<div class="set"><div>Start with Windows<small>Runs quietly in the tray after you sign in</small></div><label class="switch"><input type="checkbox" id="h-startup" ${d.startup ? 'checked' : ''}><span></span></label></div>` : ''}
-      ${d.firewall === false ? `<div class="set"><div>Windows Firewall<small>Phones can't reach this PC yet. Allow it once (Windows asks for permission); only Tailscale and networks set to <b>Private</b> in Windows get in, so public Wi-Fi stays out.</small></div><button class="btn primary" id="h-fw">${ic('shield')} Allow</button></div>`
-        : d.firewallWide ? `<div class="set"><div>Windows Firewall<small>Allowed on every network, public Wi-Fi included. Tighten limits it to Tailscale and networks set to <b>Private</b> in Windows, so set your home network to Private first.</small></div><button class="btn" id="h-fw">Tighten</button></div>`
-        : d.firewall ? `<div class="set"><div>Windows Firewall<small>Allowed for Tailscale and networks set to Private in Windows</small></div><span class="online on"></span></div>` : ''}
-      <div class="set"><div>Mouse &amp; keyboard control<small>${S.me.input ? 'Working' : esc(S.me.inputProblem || 'Unavailable')}</small></div><span class="online ${S.me.input ? 'on' : ''}"></span></div>
-      <div class="set"><div>Thumbnails<small>${d.ffmpeg ? 'ffmpeg: ' + esc(d.ffmpeg) : 'Install ffmpeg to see photo and video previews'}</small></div><span class="online ${d.ffmpeg ? 'on' : ''}"></span></div>
-      <div class="set"><div>Port<small>${d.port} · version ${esc(S.me.version)}</small></div></div>`;
+      ${d.os === 'Windows' ? `<div class="set"><div>${L('Start with Windows')}<small>${L('Runs quietly in the tray after you sign in')}</small></div><label class="switch"><input type="checkbox" id="h-startup" ${d.startup ? 'checked' : ''}><span></span></label></div>` : ''}
+      ${d.firewall === false ? `<div class="set"><div>Windows Firewall<small>${L("Phones can't reach this PC yet. Allow it once (Windows asks for permission); only Tailscale and networks set to <b>Private</b> in Windows get in, so public Wi-Fi stays out.")}</small></div><button class="btn primary" id="h-fw">${ic('shield')} ${L('Allow')}</button></div>`
+        : d.firewallWide ? `<div class="set"><div>Windows Firewall<small>${L('Allowed on every network, public Wi-Fi included. Tighten limits it to Tailscale and networks set to <b>Private</b> in Windows, so set your home network to Private first.')}</small></div><button class="btn" id="h-fw">${L('Tighten')}</button></div>`
+        : d.firewall ? `<div class="set"><div>Windows Firewall<small>${L('Allowed for Tailscale and networks set to Private in Windows')}</small></div><span class="online on"></span></div>` : ''}
+      <div class="set"><div>${L('Mouse &amp; keyboard control')}<small>${S.me.input ? L('Working') : esc(S.me.inputProblem ? trPc(S.me.inputProblem) : L('Unavailable'))}</small></div><span class="online ${S.me.input ? 'on' : ''}"></span></div>
+      <div class="set"><div>${L('Thumbnails')}<small>${d.ffmpeg ? 'ffmpeg: ' + esc(d.ffmpeg) : L('Install ffmpeg to see photo and video previews')}</small></div><span class="online ${d.ffmpeg ? 'on' : ''}"></span></div>
+      <div class="set"><div>${L('Port')}<small>${d.port} · ${L('version {v}', { v: esc(S.me.version) })}</small></div></div>`;
     const fw = $('#h-fw');
     if (fw) fw.onclick = async () => {
       fw.disabled = true;
       try {
         const r = await api('/api/host/firewall', { json: {} });
-        toast(r.ok ? 'Firewall rule added. Phones can connect now.' : "The rule wasn't added.", { err: !r.ok });
+        toast(r.ok ? L('Firewall rule added. Phones can connect now.') : L("The rule wasn't added."), { err: !r.ok });
         this.built = false; this.refresh();
       } catch (x) { fail(x); fw.disabled = false; }
     };
@@ -1627,15 +1748,15 @@ const Host = {
     for (const dv of this.data.devices) {
       const me = dv.id === S.me.device.id;
       const el = h(`<div class="li"><span class="online ${online.has(dv.id) ? 'on' : ''}"></span>
-        <div class="grow"><b>${esc(dv.name)}${me ? ' (this browser)' : ''}</b><small>${dv.admin ? 'Host · ' : ''}last seen ${new Date(dv.lastSeen).toLocaleString()}</small></div>
-        <button class="btn icon" data-a="ren" title="Rename">${ic('edit')}</button>
-        ${me ? '' : `<button class="btn danger" data-a="rev">Revoke</button>`}</div>`);
+        <div class="grow"><b>${esc(dv.name)}${me ? ` (${L('this browser')})` : ''}</b><small>${dv.admin ? L('Host') + ' · ' : ''}${L('last seen {when}', { when: new Date(dv.lastSeen).toLocaleString(LOCALE) })}</small></div>
+        <button class="btn icon" data-a="ren" title="${L('Rename')}">${ic('edit')}</button>
+        ${me ? '' : `<button class="btn danger" data-a="rev">${L('Revoke')}</button>`}</div>`);
       el.onclick = async (e) => {
         const b = e.target.closest('[data-a]');
         if (!b) return;
         if (b.dataset.a === 'rev') {
-          try { await api('/api/host/revoke', { json: { id: dv.id } }); toast(dv.name + ' revoked'); this.refresh(); } catch (x) { fail(x); }
-        } else nameSheet('Rename device', dv.name, async (name) => { await api('/api/host/rename', { json: { id: dv.id, name } }); this.refresh(); });
+          try { await api('/api/host/revoke', { json: { id: dv.id } }); toast(L('{name} revoked', { name: dv.name })); this.refresh(); } catch (x) { fail(x); }
+        } else nameSheet(L('Rename device'), dv.name, async (name) => { await api('/api/host/rename', { json: { id: dv.id, name } }); this.refresh(); });
       };
       box.append(el);
     }
@@ -1653,27 +1774,34 @@ function renderSettings() {
   const sw = (key, label, sub) =>
     `<div class="set"><div>${label}<small>${sub}</small></div><label class="switch"><input type="checkbox" data-k="${key}" ${st[key] ? 'checked' : ''}><span></span></label></div>`;
   v.innerHTML = `<div class="panel">
-    <div class="card"><h3>${ic('phone')} This device</h3>
-      <label class="field"><span>Name (shown to your other devices)</span><input class="inp" id="s-name" maxlength="40" value="${esc(st.name)}"></label></div>
-    <div class="card"><h3>${ic('mouse')} Trackpad</h3>
-      ${range('sens', 'Pointer speed', 'How far the cursor moves', 0.4, 5, 0.1)}
-      ${range('accel', 'Acceleration', 'Fast flicks travel further', 0, 2.5, 0.1)}
-      ${range('scroll', 'Scroll speed', 'Two fingers, wheel and scroll bar', 0.2, 3, 0.1)}
-      ${sw('scrollBar', 'Scroll bar on the right', 'Instead of the wheel between the L and R buttons')}
-      ${sw('natural', 'Natural scrolling', 'Content follows your fingers, like on a phone')}
-      ${sw('tapClick', 'Tap to click', 'Off: use the L button to click')}
-      ${sw('haptics', 'Vibration', 'Little buzz on clicks and grabs')}</div>
-    <div class="card"><h3>${ic('tv')} Screen</h3>
-      ${sw('startScreen', 'Start as a screen', 'For a projector or TV: open straight into the full-screen player')}</div>
-    <div class="card"><h3>${ic('settings')} Look</h3>
-      <div class="field"><span>Accent</span><div class="swatches">${Object.entries(T.accents).map(([n, c]) => `<button class="sw ${c === st.accent ? 'on' : ''}" data-accent="${c}" title="${n}" style="background:${c}"></button>`).join('')}</div></div>
-      <div class="field"><span>Surface</span><div class="chips">${Object.keys(T.surfaces).map((n) => `<button class="chip ${n === st.surface ? 'on' : ''}" data-surface="${n}">${n}</button>`).join('')}</div></div>
-      <div class="field"><span>Typeface</span><div class="chips">${Object.keys(T.typefaces).map((n) => `<button class="chip ${n === st.typeface ? 'on' : ''}" data-typeface="${n}">${n}</button>`).join('')}</div></div></div>
-    <div class="card"><h3>${ic('shield')} Connection</h3>
-      <p class="small">Connected to <b>${esc(S.me.host)}</b> (${esc(S.me.os)}) over ${location.protocol === 'https:' ? 'HTTPS' : 'HTTP'} at <code>${esc(location.host)}</code>.${plainLan() ? ' Not encrypted: only use this address on a network you trust.' : ''}</p>
-      <p class="muted small">${location.protocol === 'https:' ? 'Install it: browser menu → Install app / Add to Home screen.' : 'Add to Home screen from the browser menu to open it like an app. The PC\'s "This PC" page can switch on HTTPS through Tailscale for a fully installable app.'}</p>
-      <button class="btn danger" id="s-unpair">Unpair this device</button></div>
+    <div class="card"><h3>${ic('phone')} ${L('This device')}</h3>
+      <label class="field"><span>${L('Name (shown to your other devices)')}</span><input class="inp" id="s-name" maxlength="40" value="${esc(st.name)}"></label>
+      <label class="field"><span>${L('Language')}${LANG ? ' / Language' : ''}</span><select class="inp" id="s-lang"><option value="">${L('Automatic')}</option>${Object.entries(LANGS).map(([c, n]) => `<option value="${c}" lang="${c}" ${c === st.lang ? 'selected' : ''}>${n}</option>`).join('')}</select></label></div>
+    <div class="card"><h3>${ic('mouse')} ${L('Trackpad')}</h3>
+      ${range('sens', L('Pointer speed'), L('How far the cursor moves'), 0.4, 5, 0.1)}
+      ${range('accel', L('Acceleration'), L('Fast flicks travel further'), 0, 2.5, 0.1)}
+      ${range('scroll', L('Scroll speed'), L('Two fingers, wheel and scroll bar'), 0.2, 3, 0.1)}
+      ${sw('scrollBar', L('Scroll bar on the right'), L('Instead of the wheel between the L and R buttons'))}
+      ${sw('natural', L('Natural scrolling'), L('Content follows your fingers, like on a phone'))}
+      ${sw('tapClick', L('Tap to click'), L('Off: use the L button to click'))}
+      ${sw('haptics', L('Vibration'), L('Little buzz on clicks and grabs'))}</div>
+    <div class="card"><h3>${ic('tv')} ${L('Screen')}</h3>
+      ${sw('startScreen', L('Start as a screen'), L('For a projector or TV: open straight into the full-screen player'))}</div>
+    <div class="card"><h3>${ic('settings')} ${L('Look')}</h3>
+      <div class="field"><span>${L('Accent')}</span><div class="swatches">${Object.entries(T.accents).map(([n, c]) => `<button class="sw ${c === st.accent ? 'on' : ''}" data-accent="${c}" title="${n}" style="background:${c}"></button>`).join('')}</div></div>
+      <div class="field"><span>${L('Surface')}</span><div class="chips">${Object.keys(T.surfaces).map((n) => `<button class="chip ${n === st.surface ? 'on' : ''}" data-surface="${n}">${n}</button>`).join('')}</div></div>
+      <div class="field"><span>${L('Typeface')}</span><div class="chips">${Object.keys(T.typefaces).map((n) => `<button class="chip ${n === st.typeface ? 'on' : ''}" data-typeface="${n}">${n}</button>`).join('')}</div></div></div>
+    <div class="card"><h3>${ic('shield')} ${L('Connection')}</h3>
+      <p class="small">${L('Connected to {name}', { name: `<b>${esc(S.me.host)}</b>` })} (${esc(S.me.os)}) · <code>${location.protocol}//${esc(location.host)}</code>${plainLan() ? '<br>' + L('Not encrypted: only use this address on a network you trust.') : ''}</p>
+      <p class="muted small">${location.protocol === 'https:' ? L('Install it: browser menu → Install app / Add to Home screen.') : L("Add to Home screen from the browser menu to open it like an app. The PC's \"This PC\" page can switch on HTTPS through Tailscale for a fully installable app.")}</p>
+      <button class="btn danger" id="s-unpair">${L('Unpair this device')}</button></div>
   </div>`;
+  $('#s-lang').onchange = async (e) => {
+    st.lang = e.target.value; saveSet();
+    // Chosen on the PC itself, it also goes for the tray menu and notifications.
+    if (S.me.device.admin) { try { await api('/api/host/language', { json: { lang: st.lang } }); } catch (x) { /* the page still changes */ } }
+    location.reload();
+  };
   $('#s-name').onchange = async (e) => {
     st.name = e.target.value.trim() || guessName(); saveSet(); hello();
     try { await api('/api/rename-me', { json: { name: st.name } }); } catch (x) { fail(x); }
@@ -1688,13 +1816,14 @@ function renderSettings() {
     else if (t.dataset.typeface) { st.typeface = t.dataset.typeface; saveSet(); renderSettings(); }
   };
   $('#s-unpair').onclick = () => {
-    const body = h(`<div class="sheet-form"><p class="muted">This device will need a new pairing code to connect again.</p>
-      <div class="row end"><button class="btn" data-x>Cancel</button><button class="btn danger" data-ok>Unpair</button></div></div>`);
+    const body = h(`<div class="sheet-form"><p class="muted">${L('This device will need a new pairing code to connect again.')}</p>
+      <div class="row end"><button class="btn" data-x>${L('Cancel')}</button><button class="btn danger" data-ok>${L('Unpair')}</button></div></div>`);
     $('[data-x]', body).onclick = () => Sheet.close();
     $('[data-ok]', body).onclick = async () => { try { await api('/api/unpair', { json: {} }); } catch (x) { /* already gone */ } location.reload(); };
-    Sheet.open({ title: 'Unpair this device?', icon: 'shield', body });
+    Sheet.open({ title: L('Unpair this device?'), icon: 'shield', body });
   };
 }
 
 // Start once every script on the page (capture.js too) has loaded.
-if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', boot); else boot();
+const begin = () => loadLang(S.set.lang).then(boot);
+if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', begin); else begin();

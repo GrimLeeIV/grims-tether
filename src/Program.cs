@@ -18,18 +18,19 @@ public static class Program
             return 0;
         }
 #endif
-        Config cfg;
+        Config? cfg = null;
         TetherHost host;
         try
         {
             cfg = Config.Load();
+            Lang.Use(cfg.Language);
             host = new TetherHost(cfg);
             host.Start();
         }
         catch (Exception ex)
         {
             var msg = ex is IOException && ex.InnerException is SocketException || ex.Message.Contains("address already in use", StringComparison.OrdinalIgnoreCase)
-                ? $"Port is already in use. Is Grim's Tether already running? Otherwise change \"Port\" in {Path.Combine(Config.Dir, "config.json")}."
+                ? Lang.T("Port {port} is already in use. Is Grim's Tether already running? Otherwise change \"Port\" in {file}.", ("port", cfg?.Port ?? 47800), ("file", Path.Combine(Config.Dir, "config.json")))
                 : ex.Message;
             Log.Write("startup failed: " + ex);
             Fatal(msg);
@@ -50,7 +51,7 @@ public static class Program
         {
             Console.WriteLine($"New device paired: {name}");
             if (Platform.Which("notify-send") != null)
-                Task.Run(() => Platform.RunOut("notify-send", "--app-name=Grim's Tether", "New device paired", $"{name} can now control this PC. Not you? Revoke it on the This PC page."));
+                Task.Run(() => Platform.RunOut("notify-send", "--app-name=Grim's Tether", Lang.T("New device paired"), Lang.T("{name} can now control this PC. Not you? Revoke it on the This PC page.", ("name", name))));
         };
         using var done = new ManualResetEventSlim();
         AppDomain.CurrentDomain.ProcessExit += (_, _) => done.Set();

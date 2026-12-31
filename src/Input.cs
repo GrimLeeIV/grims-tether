@@ -433,9 +433,38 @@ public sealed class LinuxInput : IInputSink
 
     public void Text(string s)
     {
-        foreach (var ch in s.Replace("\r\n", "\n"))
+        s = s.Replace("\r\n", "\n");
+        // Phone keyboards love typographic punctuation: type the plain version.
+        s = s.Replace('\u2019', '\'').Replace('\u2018', '\'').Replace('\u201C', '"').Replace('\u201D', '"')
+             .Replace('\u2013', '-').Replace('\u2014', '-').Replace('\u00A0', ' ').Replace("\u2026", "...");
+        for (int i = 0; i < s.Length;)
         {
-            if (!Chars.TryGetValue(ch, out var k)) continue; // non-US characters can't be typed through uinput
+            bool plain = Chars.ContainsKey(s[i]);
+            int end = i + 1;
+            while (end < s.Length && Chars.ContainsKey(s[end]) == plain) end++;
+            if (plain) TypeKeys(s[i..end]); else Paste(s[i..end]);
+            i = end;
+        }
+    }
+
+    /// <summary>é, ж, 日… have no key here, so they go through the clipboard (which this replaces).</summary>
+    void Paste(string s)
+    {
+        try
+        {
+            Platform.SetClipboard(s);
+            Thread.Sleep(40);
+            Key("Ctrl", true); Key("v", true); Key("v", false); Key("Ctrl", false);
+            Thread.Sleep(90); // apps fetch the clipboard a moment later: don't replace it under them
+        }
+        catch (Exception ex) { Log.Write("typing by paste: " + ex.Message); } // no working clipboard: skip these
+    }
+
+    void TypeKeys(string s)
+    {
+        foreach (var ch in s)
+        {
+            if (!Chars.TryGetValue(ch, out var k)) continue;
             if (k.Shift) { Emit(EV_KEY, 42, 1); Syn(); }
             Emit(EV_KEY, k.Code, 1); Syn();
             Emit(EV_KEY, k.Code, 0); Syn();

@@ -19,7 +19,15 @@
     },
     apply(st) {
       const T = window.TETHER_THEME, r = document.documentElement.style;
-      r.setProperty('--accent', st.accent || T.accents.Violet);
+      const accent = st.accent || T.accents.Violet;
+      r.setProperty('--accent', accent);
+      if (!(window.CSS && CSS.supports && CSS.supports('color', 'color-mix(in srgb, red, blue)'))) {
+        // TV browsers and older phones can't mix colours in CSS.
+        const c = [1, 3, 5].map((i) => parseInt(accent.slice(i, i + 2), 16));
+        r.setProperty('--accent-2', `rgb(${c.map((v) => Math.round(v * 0.55 + 255 * 0.45)).join(',')})`);
+        r.setProperty('--accent-soft', `rgba(${c.join(',')},.18)`);
+        r.setProperty('--accent-line', `rgba(${c.join(',')},.45)`);
+      }
       const s = T.surfaces[st.surface] || T.surfaces.Midnight;
       ['page', 'card', 'raised', 'border'].forEach((k, i) => r.setProperty('--' + k, s[i]));
       const t = T.typefaces[st.typeface] || T.typefaces.Studio;
@@ -31,6 +39,6 @@
   };
   try {
     const st = JSON.parse(localStorage.getItem('tether-settings') || 'null');
-    if (st) window.TETHER_THEME.apply(st);
+    window.TETHER_THEME.apply(st || {});
   } catch (e) { /* first run */ }
 })();

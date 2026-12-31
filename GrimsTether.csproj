@@ -3,7 +3,7 @@
   <!--
     One codebase, two builds:
       net9.0-windows  -> GrimsTether.exe, a tray app (WinForms only for the tray icon)
-      net9.0          -> Linux (CachyOS), a plain background program
+      net9.0          -> Linux (x64 and ARM64, Raspberry Pi included), a plain background program
   -->
   <PropertyGroup>
     <TargetFrameworks>net9.0-windows;net9.0</TargetFrameworks>
@@ -12,7 +12,7 @@
     <AssemblyName>GrimsTether</AssemblyName>
     <RootNamespace>GrimsTether</RootNamespace>
     <InvariantGlobalization>true</InvariantGlobalization>
-    <Version>1.1.0</Version>
+    <Version>1.2.0</Version>
     <Product>Grim's Tether</Product>
     <Authors>Grim's Tether contributors</Authors>
     <OutputType>Exe</OutputType>

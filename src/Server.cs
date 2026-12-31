@@ -14,7 +14,7 @@ namespace GrimsTether;
 /// <summary>The web server: the app's pages, its JSON API, signed file links and the live socket.</summary>
 public sealed class TetherHost
 {
-    public const string Version = "1.1.0";
+    public const string Version = "1.2.0";
     public Config Cfg { get; }
     public Auth Auth { get; }
     public Files Files { get; }
@@ -239,7 +239,7 @@ public sealed class TetherHost
                           && !ctx.Request.Headers.ContainsKey("Tailscale-User-Login");
             if (Auth.Check(ctx.Request.Cookies[Auth.Cookie]) is { Admin: true }) return Results.Redirect(dest);
             if (!direct || !Auth.UseLocalTicket(ctx.Request.Query["t"]))
-                return Results.Content("<p style='font:16px system-ui'>This sign-in link has expired. Use the tray icon → Open Grim's Tether.</p>", "text/html");
+                return Results.Content("<meta charset=utf-8><p style='font:16px system-ui'>" + Lang.T("This sign-in link has expired. Use the tray icon → Open Grim's Tether.") + "</p>", "text/html; charset=utf-8");
             var (_, cookie) = Auth.Issue("This PC", admin: true);
             SetCookie(ctx, cookie);
             return Results.Redirect(dest);
@@ -480,6 +480,17 @@ public sealed class TetherHost
             var b = await Body(ctx);
             Platform.StartsWithWindows = b.TryGetProperty("on", out var v) && v.ValueKind == JsonValueKind.True;
             return Results.Json(new { on = Platform.StartsWithWindows });
+        });
+
+        // Picked on this PC's own page: the tray follows.
+        a.MapPost("/api/host/language", async (HttpContext ctx) =>
+        {
+            var lang = Str(await Body(ctx), "lang");
+            if (lang.Length > 0 && !Lang.Codes.Contains(lang)) throw new ArgumentException("Unknown language.");
+            Cfg.Language = lang;
+            Cfg.Save();
+            Lang.Use(lang);
+            return Results.Json(new { ok = true });
         });
 
         a.MapPost("/api/host/open-root", async (HttpContext ctx) =>

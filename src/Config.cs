@@ -30,6 +30,8 @@ public sealed class Config
     public string SigningKey { get; set; } = "";
     /// <summary>Optional full path to ffmpeg; empty means "find it on PATH".</summary>
     public string Ffmpeg { get; set; } = "";
+    /// <summary>Language of the tray and notifications ("de", "ja"…); empty follows the system. Phones pick their own.</summary>
+    public string Language { get; set; } = "";
     /// <summary>Off by default: only LAN, Tailscale and loopback addresses may connect.</summary>
     public bool AllowAnyNetwork { get; set; }
 

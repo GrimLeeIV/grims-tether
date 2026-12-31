@@ -42,6 +42,8 @@ const Capture = {
   // viewfinder: cameras this device is watching (remote side) / devices watching this camera (camera side)
   viewing: {}, viewBeat: 0, frameAt: {}, watchers: {}, prevTimer: 0, prevCv: null,
 
+  photos: (n) => (n === 1 ? L('1 photo') : L('{n} photos', { n })),
+  takeCount: (n) => (n === 1 ? L('1 take') : L('{n} takes', { n })),
   save() { localStorage.setItem('tether-capture', JSON.stringify(this.set)); },
   root() { return (S.me && S.me.roots && S.me.roots[0]) || 'SHARED'; },
   profile(mode = this.set.mode) {
@@ -55,26 +57,26 @@ const Capture = {
     const v = $('#v-capture');
     const secure = window.isSecureContext && navigator.mediaDevices && navigator.mediaDevices.getUserMedia;
     v.innerHTML = `<div class="panel">
-      <div class="card"><h3>${ic('camera')} Use this device as a camera</h3>
-        ${secure ? `<p class="muted small">Locks focus, exposure and white balance, then sends every shot or take to <b>${esc(this.root())}/Captures</b> on ${esc(S.me.host)}. Your other devices get remote buttons below.</p>
-          <div class="row"><button class="btn primary" data-start="splat">${ic('camera')} Splat camera</button>
-          <button class="btn primary" data-start="mocap">${ic('rec')} Mocap camera</button></div>
-          <p class="muted small"><b>Splat:</b> full-size photos, by hand or on a timer while you walk around the object.<br><b>Mocap:</b> video takes, started and stopped from anywhere in the room.</p>`
-        : `<p class="small">The camera only works on a secure address. On the PC open <b>This PC → Turn on HTTPS through Tailscale</b>, then open the <code>https://…ts.net</code> address on this device and pair it there.</p>
-          <p class="muted small">Opening Tether on the PC itself (localhost) also works, for example with a USB webcam.</p>`}
+      <div class="card"><h3>${ic('camera')} ${L('Use this device as a camera')}</h3>
+        ${secure ? `<p class="muted small">${L('Locks focus, exposure and white balance, then sends every shot or take to <b>{folder}</b> on {name}. Your other devices get remote buttons below.', { folder: esc(this.root()) + '/Captures', name: esc(S.me.host) })}</p>
+          <div class="row"><button class="btn primary" data-start="splat">${ic('camera')} ${L('Splat camera')}</button>
+          <button class="btn primary" data-start="mocap">${ic('rec')} ${L('Mocap camera')}</button></div>
+          <p class="muted small">${L('<b>Splat:</b> full-size photos, by hand or on a timer while you walk around the object.<br><b>Mocap:</b> video takes, started and stopped from anywhere in the room.')}</p>`
+        : `<p class="small">${L('The camera only works on a secure address. On the PC open <b>This PC → Turn on HTTPS through Tailscale</b>, then open the <code>https://…ts.net</code> address on this device and pair it there.')}</p>
+          <p class="muted small">${L('Opening Tether on the PC itself (localhost) also works, for example with a USB webcam.')}</p>`}
       </div>
-      <div class="card"><h3>${ic('remote')} Cameras <span class="grow"></span></h3><div id="cam-list" class="camlist"></div></div>
-      <div class="card"><h3>${ic('gamepad')} Remote buttons</h3>
+      <div class="card"><h3>${ic('remote')} ${L('Cameras')} <span class="grow"></span></h3><div id="cam-list" class="camlist"></div></div>
+      <div class="card"><h3>${ic('gamepad')} ${L('Remote buttons')}</h3>
         <p class="small" id="pad-status"></p>
-        <p class="muted small">Bluetooth gamepad (pair it to the camera phone, or to the device you hold): <b>A</b> shoot or record · <b>B</b> timer on/off · <b>X</b> lock · <b>Y</b> new session · <b>LB/RB</b> splat/mocap · <b>Start</b> record · <b>D-pad up</b> dim.
-        A selfie-stick shutter works only if this browser receives its key; press it here to test.</p>
-        <p class="small">Last button seen: <b id="last-input">${esc(this.lastInput || 'none yet')}</b></p></div>
-      <div class="card"><h3>${ic('folder')} Where captures go</h3>
-        <p class="muted small"><code>${esc(this.root())}/Captures/&lt;date_time_mode&gt;/</code>: <code>splat_0001.jpg…</code> for photo sets, <code>take_01.mp4/.webm</code> for mocap.</p>
-        <button class="btn" id="cap-open">${ic('folder')} Open Captures</button></div>
+        <p class="muted small">${L('Bluetooth gamepad (pair it to the camera phone, or to the device you hold): <b>A</b> shoot or record · <b>B</b> timer on/off · <b>X</b> lock · <b>Y</b> new session · <b>LB/RB</b> splat/mocap · <b>Start</b> record · <b>D-pad up</b> dim.')}
+        ${L('A selfie-stick shutter works only if this browser receives its key; press it here to test.')}</p>
+        <p class="small">${L('Last button seen:')} <b id="last-input">${esc(this.lastInput || L('none yet'))}</b></p></div>
+      <div class="card"><h3>${ic('folder')} ${L('Where captures go')}</h3>
+        <p class="muted small"><code>${esc(this.root())}/Captures/&lt;date_time_mode&gt;/</code>: ${L('<code>splat_0001.jpg…</code> for photo sets, <code>take_01.mp4/.webm</code> for mocap.')}</p>
+        <button class="btn" id="cap-open">${ic('folder')} ${L('Open Captures')}</button></div>
     </div>`;
     for (const b of $$('[data-start]', v)) b.onclick = () => this.start(b.dataset.start);
-    $('#cap-open').onclick = () => { show('files'); loadDir(this.root(), 'Captures', true).catch(() => toast('Nothing captured yet.')); };
+    $('#cap-open').onclick = () => { show('files'); loadDir(this.root(), 'Captures', true).catch(() => toast(L('Nothing captured yet.'))); };
     this.cardIds = '';
     this.renderCams();
     this.padStart();
@@ -86,7 +88,7 @@ const Capture = {
     this.beatStop(true);
     if (!this.on) this.padStop();
   },
-  testKey: (e) => { if (CAP_KEYS.includes(e.key)) Capture.seen('key ' + (e.key === ' ' ? 'Space' : e.key)); },
+  testKey: (e) => { if (CAP_KEYS.includes(e.key)) Capture.seen('key ' + (e.key === ' ' ? L('Space') : e.key)); },
 
   seen(what) {
     this.lastInput = what;
@@ -108,7 +110,7 @@ const Capture = {
     const names = Object.fromEntries(S.clients.map((c) => [c.id, c.name]));
     return Object.values(this.cams).filter((c) => names[c.id] && Date.now() - c.at < 8000).map((c) => Object.assign({ name: names[c.id] }, c));
   },
-  remote(id, a, v) { if (!send({ t: 'cam', target: id, a, v })) toast('Not connected to the PC.', { err: true }); buzz(10); },
+  remote(id, a, v) { if (!send({ t: 'cam', target: id, a, v })) toast(L('Not connected to the PC.'), { err: true }); buzz(10); },
 
   renderCams() {
     const box = $('#cam-list');
@@ -118,20 +120,20 @@ const Capture = {
     const ids = cams.map((c) => c.id + ':' + c.mode).join(',') + '|' + this.sel;
     if (ids !== this.cardIds) {
       this.cardIds = ids;
-      box.innerHTML = cams.length ? '' : '<p class="muted small">No cameras yet. On the camera phone, open Capture and tap <b>Splat camera</b> or <b>Mocap camera</b>.</p>';
+      box.innerHTML = cams.length ? '' : `<p class="muted small">${L('No cameras yet. On the camera phone, open Capture and tap <b>Splat camera</b> or <b>Mocap camera</b>.')}</p>`;
       for (const c of cams) {
         const el = h(`<div class="camcard ${c.id === this.sel ? 'sel' : ''}" data-id="${esc(c.id)}">
           <div class="row"><b class="grow">${ic('camera')} ${esc(c.name)}</b>
             <div class="chips"><button class="chip ${c.mode === 'splat' ? 'on' : ''}" data-a="mode" data-v="splat">Splat</button><button class="chip ${c.mode === 'mocap' ? 'on' : ''}" data-a="mode" data-v="mocap">Mocap</button></div></div>
-          <div class="cam-view" hidden><img alt="Live view"><span class="cam-view-msg">Waiting for the picture…</span></div>
+          <div class="cam-view" data-stale="${L('No new picture')}" hidden><img alt="${L('Live view')}"><span class="cam-view-msg">${L('Waiting for the picture…')}</span></div>
           <p class="small cam-line"></p><p class="muted small cam-line2"></p>
           <div class="row">
             <button class="btn primary big-act" data-a="primary"></button>
             ${c.mode === 'splat' ? '<button class="btn" data-a="interval"></button>' : ''}
             <button class="btn" data-a="lock"></button>
-            <button class="btn icon" data-a="session" title="New session">${ic('newFolder')}</button>
-            <button class="btn icon" data-a="view" title="Viewfinder">${ic('eye')}</button>
-            <button class="btn icon" data-a="dim" title="Dim its screen">${ic('moon')}</button>
+            <button class="btn icon" data-a="session" title="${L('New session')}">${ic('newFolder')}</button>
+            <button class="btn icon" data-a="view" title="${L('Viewfinder')}">${ic('eye')}</button>
+            <button class="btn icon" data-a="dim" title="${L('Dim its screen')}">${ic('moon')}</button>
           </div></div>`);
         el.onclick = (e) => {
           const b = e.target.closest('[data-a]');
@@ -146,22 +148,21 @@ const Capture = {
       const el = $(`.camcard[data-id="${CSS.escape(c.id)}"]`, box);
       if (!el) continue;
       const prim = $('[data-a=primary]', el);
-      prim.innerHTML = c.mode === 'splat' ? `${ic('camera')} Shoot` : (c.rec ? `${ic('stop')} Stop ${fmtTime(c.recSecs)}` : `${ic('rec')} Record`);
+      prim.innerHTML = c.mode === 'splat' ? `${ic('camera')} ${L('Shoot')}` : (c.rec ? `${ic('stop')} ${L('Stop')} ${fmtTime(c.recSecs)}` : `${ic('rec')} ${L('Record')}`);
       prim.classList.toggle('recording', !!c.rec);
       const iv = $('[data-a=interval]', el);
-      if (iv) { iv.innerHTML = `${ic('interval')} ${c.interval ? 'Stop timer' : 'Timer ' + c.every + 's'}`; iv.classList.toggle('on', !!c.interval); }
+      if (iv) { iv.innerHTML = `${ic('interval')} ${c.interval ? L('Stop timer') : L('Timer {n}s', { n: +c.every })}`; iv.classList.toggle('on', !!c.interval); }
       const vw = $('[data-a=view]', el);
       vw.classList.toggle('on', !!this.viewing[c.id]);
       const pv = $('.cam-view', el);
       pv.hidden = !this.viewing[c.id];
       pv.classList.toggle('stale', !!this.viewing[c.id] && Date.now() - (this.frameAt[c.id] || 0) > 3000);
       const lk = $('[data-a=lock]', el);
-      lk.innerHTML = c.locked ? `${ic('lock')} Locked` : `${ic('unlock')} Lock`;
+      lk.innerHTML = c.locked ? `${ic('lock')} ${L('Locked')}` : `${ic('unlock')} ${L('Lock')}`;
       lk.classList.toggle('on', !!c.locked);
-      const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-      $('.cam-line', el).textContent = `${c.mode === 'splat' ? pl(c.shots, 'photo') : pl(c.takes, 'take')} · ${c.res}` +
-        (c.queue ? ` · uploading ${c.queue} (${c.upPct}%)` : ' · all sent') + (c.failed ? ` · ${c.failed} failed` : '');
-      $('.cam-line2', el).textContent = `${c.session}` + (c.bat != null ? ` · battery ${Math.round(c.bat * 100)}%${c.charging ? ' ⚡' : ''}` : '') +
+      $('.cam-line', el).textContent = `${c.mode === 'splat' ? this.photos(c.shots) : this.takeCount(c.takes)} · ${c.res} · ` +
+        (c.queue ? `${L('sending {n}', { n: c.queue })} (${c.upPct}%)` : L('all sent')) + (c.failed ? ' · ' + L('{n} failed', { n: c.failed }) : '');
+      $('.cam-line2', el).textContent = `${c.session}` + (c.bat != null ? ` · ${L('battery {n}%', { n: Math.round(c.bat * 100) })}${c.charging ? ' ⚡' : ''}` : '') +
         (c.lockNote ? ` · ${c.lockNote}` : '') + (c.lastErr ? ` · ${c.lastErr}` : '');
     }
   },
@@ -206,19 +207,19 @@ const Capture = {
     ui.innerHTML = `<video id="cam-v" playsinline muted autoplay></video>
       <div class="cam-flash" id="cam-flash"></div>
       <div class="cam-top">
-        <button class="btn icon ghost" id="cam-x" title="Close camera">${ic('x')}</button>
+        <button class="btn icon ghost" id="cam-x" title="${L('Close camera')}">${ic('x')}</button>
         <div class="chips"><button class="chip" data-mode="splat">Splat</button><button class="chip" data-mode="mocap">Mocap</button></div>
         <span class="grow"></span><span class="small" id="cam-bat"></span>
       </div>
       <div class="cam-info small" id="cam-info"></div>
       <div class="cam-bottom">
-        <button class="cbtn" id="cam-lock" title="Lock focus, exposure and white balance"></button>
-        <button class="cbtn" id="cam-iv" title="Shoot on a timer"></button>
-        <button class="shutter" id="cam-go" title="Shoot / record"><span></span></button>
-        <button class="cbtn" id="cam-dim" title="Dim the screen to save battery">${ic('moon')}</button>
-        <button class="cbtn" id="cam-set" title="Camera settings">${ic('settings')}</button>
+        <button class="cbtn" id="cam-lock" title="${L('Lock focus, exposure and white balance')}"></button>
+        <button class="cbtn" id="cam-iv" title="${L('Shoot on a timer')}"></button>
+        <button class="shutter" id="cam-go" title="${L('Shoot / record')}"><span></span></button>
+        <button class="cbtn" id="cam-dim" title="${L('Dim the screen to save battery')}">${ic('moon')}</button>
+        <button class="cbtn" id="cam-set" title="${L('Camera settings')}">${ic('settings')}</button>
       </div>
-      <div class="cam-dimmer" id="cam-dimmer" hidden><div class="small" id="cam-dimtxt"></div><div class="muted small">Tap to wake</div></div>`;
+      <div class="cam-dimmer" id="cam-dimmer" hidden><div class="small" id="cam-dimtxt"></div><div class="muted small">${L('Tap to wake')}</div></div>`;
     ui.hidden = false;
     this.on = true;
     Overlay.push(() => this.stop());
@@ -236,7 +237,7 @@ const Capture = {
     try {
       await this.openStream();
     } catch (e) {
-      fail(new Error('Camera: ' + (e.name === 'NotAllowedError' ? 'permission was refused. Allow the camera for this site in Chrome\'s settings.' : e.message || e.name)));
+      fail(new Error(e.name === 'NotAllowedError' ? L("The camera was refused. Allow it for this site in the browser's settings.") : L('Camera') + ': ' + (e.message || e.name)));
       Overlay.pop();
       return;
     }
@@ -264,7 +265,7 @@ const Capture = {
     $('#camui').hidden = true; $('#camui').innerHTML = '';
     send({ t: 'camstate', on: false });
     if (S.view !== 'capture') this.padStop();
-    if (this.queue.length) toast(`Still sending ${this.queue.length} file(s) to the PC in the background. Keep Tether open until it's done.`, { ms: 6000 });
+    if (this.queue.length) toast(L("Still sending files to the PC in the background ({n} left). Keep Tether open until it's done.", { n: this.queue.length }), { ms: 6000 });
     else window.removeEventListener('beforeunload', this.onUnload);
   },
 
@@ -275,7 +276,7 @@ const Capture = {
     if (!CAP_KEYS.includes(e.key)) return;
     e.preventDefault(); e.stopPropagation();
     if (e.repeat) return;
-    Capture.seen('key ' + (e.key === ' ' ? 'Space' : e.key));
+    Capture.seen('key ' + (e.key === ' ' ? L('Space') : e.key));
     Capture.act('primary', null, 'button');
   },
 
@@ -330,7 +331,7 @@ const Capture = {
     const d = new Date(), p = (n) => String(n).padStart(2, '0');
     this.session = `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}_${this.set.mode}`;
     this.shots = 0; this.takes = 0;
-    this.say('New session: ' + this.session);
+    this.say(L('New session') + ': ' + this.session);
     this.sendState();
   },
 
@@ -339,7 +340,7 @@ const Capture = {
   // ---- actions (local buttons, remote devices, gamepad, shutter key)
   act(a, v, from) {
     if (!this.on) return;
-    if (from && from !== 'button') this.say('Remote: ' + from);
+    if (from && from !== 'button') this.say(L('Remote') + ': ' + from);
     switch (a) {
       case 'primary': if (this.set.mode === 'splat') this.shoot(); else this.toggleRec(); break;
       case 'shoot': this.shoot(); break;
@@ -357,7 +358,7 @@ const Capture = {
   onCmd(m) {
     if (!this.on) return;
     if (m.a === 'view') { this.watch(m.from, m.v); return; }
-    this.act(m.a, m.v, m.fromName || 'another device');
+    this.act(m.a, m.v, m.fromName || L('another device'));
   },
 
   // ---- viewfinder (camera side): ~5 small JPEGs a second to whoever is watching; costs nothing when nobody is
@@ -365,7 +366,7 @@ const Capture = {
     if (!id) return;
     const had = !!this.watchers[id];
     if (on) this.watchers[id] = Date.now(); else delete this.watchers[id];
-    if (!had && on) { const n = (S.clients.find((c) => c.id === id) || {}).name; this.say(`${n || 'Another device'} is watching`); }
+    if (!had && on) { const n = (S.clients.find((c) => c.id === id) || {}).name; this.say(L('{name} is watching', { name: n || L('Another device') })); }
     if (Object.keys(this.watchers).length && !this.prevTimer) this.prevTimer = setInterval(() => this.sendPreview(), 200);
   },
   sendPreview() {
@@ -409,11 +410,11 @@ const Capture = {
     if (has('whiteBalanceMode', 'manual') && s.colorTemperature) Object.assign(want, { whiteBalanceMode: 'manual', colorTemperature: s.colorTemperature });
     else if (has('whiteBalanceMode', 'single-shot')) want.whiteBalanceMode = 'single-shot';
     if (!Object.keys(want).length) {
-      this.lockInfo = { ok: [], miss: ['focus', 'exposure', 'white balance'] };
-      this.say("This browser doesn't let web pages lock this camera.");
+      this.lockInfo = { ok: [], miss: [L('focus'), L('exposure'), L('white balance')] };
+      this.say(L("This browser doesn't let web pages lock this camera."));
       return;
     }
-    try { await this.apply(want); } catch (e) { this.say('Lock failed: ' + e.message); return; }
+    try { await this.apply(want); } catch (e) { this.say(L('Lock failed') + ': ' + e.message); return; }
     this.lockAdv = want;
     this.checkLock();
     this.say(this.lockNote());
@@ -421,22 +422,22 @@ const Capture = {
   checkLock() {
     const s = this.track.getSettings(), w = this.lockAdv || {}, ok = [], miss = [];
     const one = (label, key) => { if (!w[key]) miss.push(label); else if (s[key] === undefined || s[key] === w[key]) ok.push(label); else miss.push(label); };
-    one('focus', 'focusMode'); one('exposure', 'exposureMode'); one('white balance', 'whiteBalanceMode');
+    one(L('focus'), 'focusMode'); one(L('exposure'), 'exposureMode'); one(L('white balance'), 'whiteBalanceMode');
     this.lockInfo = { ok, miss };
   },
   lockNote() {
     const i = this.lockInfo;
     if (!i) return '';
-    if (!i.miss.length) return 'Focus, exposure & white balance locked';
-    if (!i.ok.length) return "Couldn't lock: " + i.miss.join(', ');
-    return 'Locked ' + i.ok.join(', ') + ' · not ' + i.miss.join(', ');
+    if (!i.miss.length) return L('Focus, exposure & white balance locked');
+    if (!i.ok.length) return L("Couldn't lock: {what}", { what: i.miss.join(', ') });
+    return L('Locked: {ok} · not: {miss}', { ok: i.ok.join(', '), miss: i.miss.join(', ') });
   },
   async unlock() {
     const c = this.caps, adv = {};
     for (const k of ['focusMode', 'exposureMode', 'whiteBalanceMode']) if (Array.isArray(c[k]) && c[k].includes('continuous')) adv[k] = 'continuous';
     this.lockAdv = null; this.lockInfo = null;
     try { await this.apply(adv); } catch (e) { /* stays as it was */ }
-    this.say('Auto focus & exposure');
+    this.say(L('Auto focus & exposure'));
   },
   async reapplyLock() {
     if (!this.lockAdv || !this.track) return;
@@ -466,11 +467,11 @@ const Capture = {
           if (pc && pc.imageWidth && pc.imageWidth.max) { o.imageWidth = pc.imageWidth.max; o.imageHeight = pc.imageHeight.max; }
           if (pc && Array.isArray(pc.fillLightMode) && pc.fillLightMode.includes('off')) o.fillLightMode = 'off';
           blob = await this.imgCap.takePhoto(o);
-        } catch (e) { this.say('Full-size photo failed (' + (e.message || e.name) + '), used a video frame'); }
+        } catch (e) { this.say(L('Full-size photo failed ({why}), used a video frame', { why: e.message || e.name })); }
         await this.reapplyLock();
       }
       if (!blob) blob = await this.grabFrame();
-      if (!blob) throw new Error('No image from the camera.');
+      if (!blob) throw new Error(L('No image from the camera.'));
       this.shots++;
       this.enqueue(`${this.session}/splat_${String(this.shots).padStart(4, '0')}.jpg`, blob);
       const f = $('#cam-flash');
@@ -504,13 +505,13 @@ const Capture = {
   },
   toggleRec() { if (this.rec) this.stopRec(); else this.startRec(); },
   startRec() {
-    if (!this.stream || !window.MediaRecorder) { this.say("This browser can't record video."); return; }
+    if (!this.stream || !window.MediaRecorder) { this.say(L("This browser can't record video.")); return; }
     const [type, ext] = this.recType();
     const s = this.track.getSettings();
     const bps = (s.width || 0) * (s.height || 0) >= 3840 * 2000 ? 40e6 : (s.frameRate || 30) >= 50 ? 20e6 : 12e6;
     let rec;
     try { rec = new MediaRecorder(this.stream, type ? { mimeType: type, videoBitsPerSecond: bps } : { videoBitsPerSecond: bps }); }
-    catch (e) { this.say('Recording failed: ' + e.message); return; }
+    catch (e) { this.say(L('Recording failed') + ': ' + e.message); return; }
     const chunks = [];
     const take = ++this.takes, session = this.session;
     rec.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
@@ -536,7 +537,7 @@ const Capture = {
   enqueue(name, blob) {
     this.queue.push({ name, blob, tries: 0 });
     window.addEventListener('beforeunload', this.onUnload);
-    if (this.queue.length === 150) toast("The PC isn't keeping up or can't be reached: 150 files waiting on this phone.", { err: true, ms: 6000 });
+    if (this.queue.length === 150) toast(L("The PC isn't keeping up or can't be reached: 150 files waiting on this phone."), { err: true, ms: 6000 });
     this.pump();
   },
   async pump() {
@@ -569,9 +570,9 @@ const Capture = {
       x.upload.onprogress = (e) => { if (e.lengthComputable) { this.upPct = Math.round((e.loaded / e.total) * 100); } };
       x.onload = () => {
         if (x.status >= 200 && x.status < 300) resolve();
-        else { let m = ''; try { m = JSON.parse(x.responseText).error; } catch (e) { /* not json */ } reject(new Error(m || 'PC said ' + x.status)); }
+        else { let m = ''; try { m = trPc(JSON.parse(x.responseText).error); } catch (e) { /* not json */ } reject(new Error(m || 'HTTP ' + x.status)); }
       };
-      x.onerror = () => reject(new Error("Can't reach the PC"));
+      x.onerror = () => reject(new Error(L("Can't reach the PC")));
       x.send(job.blob);
     });
   },
@@ -598,19 +599,18 @@ const Capture = {
     const go = $('#cam-go');
     if (go) { go.classList.toggle('video', st.mode === 'mocap'); go.classList.toggle('recording', st.rec); }
     const iv = $('#cam-iv');
-    if (iv) { iv.hidden = st.mode !== 'splat'; iv.innerHTML = ic('interval') + `<small>${this.timer ? 'stop' : st.every + 's'}</small>`; iv.classList.toggle('on', !!this.timer); }
+    if (iv) { iv.hidden = st.mode !== 'splat'; iv.innerHTML = ic('interval') + `<small>${this.timer ? L('Stop') : st.every + 's'}</small>`; iv.classList.toggle('on', !!this.timer); }
     const lk = $('#cam-lock');
-    if (lk) { lk.innerHTML = ic(this.lockAdv ? 'lock' : 'unlock') + `<small>${this.lockAdv ? 'locked' : 'auto'}</small>`; lk.classList.toggle('on', !!this.lockAdv); }
+    if (lk) { lk.innerHTML = ic(this.lockAdv ? 'lock' : 'unlock') + `<small>${this.lockAdv ? L('locked') : L('auto')}</small>`; lk.classList.toggle('on', !!this.lockAdv); }
     const bat = $('#cam-bat');
     if (bat) bat.textContent = st.bat != null ? `${Math.round(st.bat * 100)}%${st.charging ? ' ⚡' : ''}` : '';
-    const pl = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
-    const count = st.mode === 'splat' ? pl(st.shots, 'photo') : (st.rec ? `● REC ${fmtTime(st.recSecs)} · take ${st.takes}` : pl(st.takes, 'take'));
-    const up = st.queue ? `sending ${st.queue}${st.upPct ? ` (${st.upPct}%)` : ''}` : `sent ${this.sent} (${fmtSize(this.sentBytes)})`;
-    const lines = [`${count} · ${up}${st.failed ? ` · ${st.failed} failed` : ''}`, `${st.res}${st.lockNote ? ' · ' + st.lockNote : ''}`, this.session];
+    const count = st.mode === 'splat' ? this.photos(st.shots) : (st.rec ? `● REC ${fmtTime(st.recSecs)} · #${st.takes}` : this.takeCount(st.takes));
+    const up = st.queue ? `${L('sending {n}', { n: st.queue })}${st.upPct ? ` (${st.upPct}%)` : ''}` : `${L('sent {n}', { n: this.sent })} (${fmtSize(this.sentBytes)})`;
+    const lines = [`${count} · ${up}${st.failed ? ' · ' + L('{n} failed', { n: st.failed }) : ''}`, `${st.res}${st.lockNote ? ' · ' + st.lockNote : ''}`, this.session];
     const nw = Object.keys(this.watchers).length;
-    if (nw) lines[2] += ` · viewfinder on (${nw})`;
+    if (nw) lines[2] += ` · ${L('Viewfinder')} (${nw})`;
     if (this.note) lines.push(this.note);
-    else if (st.lastErr && st.queue) lines.push('Waiting for the PC: ' + st.lastErr);
+    else if (st.lastErr && st.queue) lines.push(L('Waiting for the PC') + ': ' + st.lastErr);
     const info = $('#cam-info');
     if (info) info.innerHTML = lines.map((l) => `<div>${esc(l)}</div>`).join('');
     const dt = $('#cam-dimtxt');
@@ -624,7 +624,7 @@ const Capture = {
     try { lenses = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput'); } catch (e) { /* none */ }
     const opt = (val, label, cur) => `<option value="${esc(val)}" ${val === cur ? 'selected' : ''}>${esc(label)}</option>`;
     const resOpts = st.mode === 'splat'
-      ? opt('4k', 'Up to 4K', st.splatRes) + opt('1080p', '1080p', st.splatRes)
+      ? opt('4k', L('Up to 4K'), st.splatRes) + opt('1080p', '1080p', st.splatRes)
       : opt('1080p60', '1080p, 60 fps', st.mocapRes) + opt('1080p30', '1080p, 30 fps', st.mocapRes) + opt('4k30', '4K, 30 fps', st.mocapRes);
     const slider = (key, label, fmt) => {
       const r = c[key];
@@ -635,25 +635,25 @@ const Capture = {
     };
     const shutter = (v) => (v > 0 ? `1/${Math.round(10000 / v)} s` : '—');   // exposureTime is in 100 µs units
     const yes = (b) => (b ? '✓' : '✗');
-    const sliders = slider('exposureTime', 'Shutter', shutter) + slider('iso', 'ISO', (v) => Math.round(v)) +
-      slider('focusDistance', 'Focus distance', (v) => (+v).toFixed(2)) + slider('colorTemperature', 'White balance', (v) => Math.round(v) + ' K') +
-      slider('exposureCompensation', 'Brightness', (v) => (+v).toFixed(1) + ' EV');
-    const modes = (k) => (Array.isArray(c[k]) ? c[k].join(', ') : 'not available');
+    const sliders = slider('exposureTime', L('Shutter'), shutter) + slider('iso', 'ISO', (v) => Math.round(v)) +
+      slider('focusDistance', L('Focus distance'), (v) => (+v).toFixed(2)) + slider('colorTemperature', L('White balance'), (v) => Math.round(v) + ' K') +
+      slider('exposureCompensation', L('Brightness'), (v) => (+v).toFixed(1) + ' EV');
+    const modes = (k) => (Array.isArray(c[k]) ? c[k].join(', ') : '✗');
     const body = h(`<div class="sheet-form">
-      ${lenses.length > 1 ? `<label class="field"><span>Lens</span><select class="inp" id="cs-lens">${opt('', 'Default back camera', st.deviceId)}${lenses.map((d, i) => opt(d.deviceId, d.label || 'Camera ' + (i + 1), st.deviceId)).join('')}</select></label>` : ''}
-      <label class="field"><span>${st.mode === 'splat' ? 'Preview / frame size' : 'Video size'}</span><select class="inp" id="cs-res">${resOpts}</select></label>
-      ${st.mode === 'splat' ? `<label class="field"><span>Photo source</span><select class="inp" id="cs-src">${opt('photo', 'Full-size photo (best)', st.photoSrc)}${opt('frame', 'Video frame (faster, smaller)', st.photoSrc)}</select></label>
-      <label class="field"><span>Timer: one photo every</span><select class="inp" id="cs-every">${[0.5, 1, 1.5, 2, 3, 5].map((n) => opt(String(n), n + ' s', String(st.every))).join('')}</select></label>` : ''}
-      <div class="card"><b class="small">Manual (moving one also locks it)</b>
-        ${sliders || '<p class="muted small">This browser gives no manual sliders for this camera. The lock button still works if it says “locked”.</p>'}
-        <p class="muted small">Mocap tip: a faster shutter (1/250 s or quicker) stops motion blur on hands and feet, but needs more light.</p></div>
-      <details class="small"><summary>What this camera allows</summary>
-        <p class="muted">Now: ${esc(s.width + '×' + s.height)} @ ${Math.round(s.frameRate || 0)} fps · max ${c.width ? c.width.max + '×' + c.height.max : '?'} @ ${c.frameRate ? Math.round(c.frameRate.max) : '?'} fps<br>
-        Full-size photos: ${yes(this.imgCap)} ${pc && pc.imageWidth ? `(${pc.imageWidth.max}×${pc.imageHeight.max})` : ''}<br>
-        Focus: ${esc(modes('focusMode'))} · Exposure: ${esc(modes('exposureMode'))} · White balance: ${esc(modes('whiteBalanceMode'))}<br>
-        Shutter ${yes(c.exposureTime)} · ISO ${yes(c.iso)} · Focus distance ${yes(c.focusDistance)} · Colour temp ${yes(c.colorTemperature)}<br>
-        Recording: ${esc(this.recType()[0] || 'browser default')}</p></details>
-      <div class="row end"><button class="btn" id="cs-session">${ic('newFolder')} New session</button><button class="btn primary" data-x>Done</button></div>
+      ${lenses.length > 1 ? `<label class="field"><span>${L('Lens')}</span><select class="inp" id="cs-lens">${opt('', L('Default back camera'), st.deviceId)}${lenses.map((d, i) => opt(d.deviceId, d.label || L('Camera') + ' ' + (i + 1), st.deviceId)).join('')}</select></label>` : ''}
+      <label class="field"><span>${st.mode === 'splat' ? L('Preview / frame size') : L('Video size')}</span><select class="inp" id="cs-res">${resOpts}</select></label>
+      ${st.mode === 'splat' ? `<label class="field"><span>${L('Photo source')}</span><select class="inp" id="cs-src">${opt('photo', L('Full-size photo (best)'), st.photoSrc)}${opt('frame', L('Video frame (faster, smaller)'), st.photoSrc)}</select></label>
+      <label class="field"><span>${L('Timer: one photo every')}</span><select class="inp" id="cs-every">${[0.5, 1, 1.5, 2, 3, 5].map((n) => opt(String(n), n + ' s', String(st.every))).join('')}</select></label>` : ''}
+      <div class="card"><b class="small">${L('Manual (moving one also locks it)')}</b>
+        ${sliders || `<p class="muted small">${L('This browser gives no manual sliders for this camera. The lock button still works if it says “locked”.')}</p>`}
+        <p class="muted small">${L('Mocap tip: a faster shutter (1/250 s or quicker) stops motion blur on hands and feet, but needs more light.')}</p></div>
+      <details class="small"><summary>${L('What this camera allows')}</summary>
+        <p class="muted">${esc(s.width + '×' + s.height)} @ ${Math.round(s.frameRate || 0)} fps · max ${c.width ? c.width.max + '×' + c.height.max : '?'} @ ${c.frameRate ? Math.round(c.frameRate.max) : '?'} fps<br>
+        ${L('Full-size photos')}: ${yes(this.imgCap)} ${pc && pc.imageWidth ? `(${pc.imageWidth.max}×${pc.imageHeight.max})` : ''}<br>
+        ${L('focus')}: ${esc(modes('focusMode'))} · ${L('exposure')}: ${esc(modes('exposureMode'))} · ${L('white balance')}: ${esc(modes('whiteBalanceMode'))}<br>
+        ${L('Shutter')} ${yes(c.exposureTime)} · ISO ${yes(c.iso)} · ${L('Focus distance')} ${yes(c.focusDistance)} · ${L('White balance')} ${yes(c.colorTemperature)}<br>
+        ${L('Record')}: ${esc(this.recType()[0] || '?')}</p></details>
+      <div class="row end"><button class="btn" id="cs-session">${ic('newFolder')} ${L('New session')}</button><button class="btn primary" data-x>${L('Done')}</button></div>
     </div>`);
     const reopen = async () => { this.save(); try { await this.openStream(); } catch (e) { fail(e); } this.settingsSheet(); };
     const lens = $('#cs-lens', body); if (lens) lens.onchange = () => { st.deviceId = lens.value; reopen(); };
@@ -668,7 +668,7 @@ const Capture = {
     }
     $('#cs-session', body).onclick = () => { this.newSession(); Sheet.close(); };
     $('[data-x]', body).onclick = () => Sheet.close();
-    Sheet.open({ title: 'Camera settings', sub: st.mode === 'splat' ? 'Splat photos' : 'Mocap video', icon: 'camera', body });
+    Sheet.open({ title: L('Camera settings'), sub: st.mode === 'splat' ? L('Splat photos') : L('Mocap video'), icon: 'camera', body });
   },
 
   // =================================================================== gamepad
@@ -678,7 +678,7 @@ const Capture = {
     let pads = [];
     try { pads = [...navigator.getGamepads()].filter(Boolean); } catch (e) { return; }
     const st = $('#pad-status');
-    if (st) st.textContent = pads.length ? 'Gamepad connected: ' + pads.map((p) => p.id.replace(/\(.*?\)/g, '').trim()).join(', ') : 'No gamepad seen yet. Pair one over Bluetooth, then press any button.';
+    if (st) st.textContent = pads.length ? L('Gamepad connected') + ': ' + pads.map((p) => p.id.replace(/\(.*?\)/g, '').trim()).join(', ') : L('No gamepad seen yet. Pair one over Bluetooth, then press any button.');
     for (const p of pads) {
       const prev = this.padPrev[p.index] || [];
       const now = p.buttons.map((b) => b.pressed);
@@ -688,7 +688,7 @@ const Capture = {
   },
   padPress(i) {
     const a = PAD_MAP[i];
-    this.seen('gamepad button ' + i + (a ? ' → ' + a : ''));
+    this.seen(L('Gamepad button {n}', { n: i }) + (a ? ' → ' + a : ''));
     if (!a) return;
     if (this.on) { this.act(a, null, 'button'); return; }
     if (this.sel) {
